@@ -31,6 +31,8 @@ class Storage:
             db.execute('CREATE TABLE IF NOT EXISTS automatic_draft (id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS manual_templates (id INTEGER PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS saved_attempts (id INTEGER PRIMARY KEY, updated TEXT NOT NULL, payload TEXT NOT NULL)')
+            # Additive table: older versions can still open the existing database.
+            db.execute('CREATE TABLE IF NOT EXISTS attempt_topic_links (attempt_id INTEGER NOT NULL REFERENCES saved_attempts(id) ON DELETE CASCADE, question TEXT NOT NULL, topic_id TEXT NOT NULL, topic_name TEXT NOT NULL, reference TEXT NOT NULL, source TEXT NOT NULL, PRIMARY KEY(attempt_id,question))')
             db.execute('CREATE TABLE IF NOT EXISTS optical_pages (id TEXT PRIMARY KEY, original BLOB NOT NULL, aligned BLOB NOT NULL, marks TEXT NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS solution_documents (id TEXT PRIMARY KEY, name TEXT NOT NULL, data BLOB NOT NULL)')
             for table in ('manual_templates','solution_documents'):
@@ -274,6 +276,44 @@ class Storage:
         with self.connection() as db:
             row=db.execute('SELECT payload FROM saved_attempts WHERE id=?',(attempt_id,)).fetchone()
         return json.loads(row[0]) if row else None
+
+    def replace_topic_links(self, attempt_id, links):
+        """Future temario integration: store confirmed links by question, atomically.
+
+        links: {"1": {"topic_id": ..., "topic_name": ..., "reference": ...}, ...}.
+        No inference from exam names, answer letters or the solution key.
+        """
+        from .grading import ExamConfig
+        from .topic_progress import source_identity
+        with self.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            raw=db.execute('SELECT payload FROM saved_attempts WHERE id=?',(attempt_id,)).fetchone()
+            if raw is None: raise ValueError('El simulacro no existe.')
+            payload=json.loads(raw[0]); config=ExamConfig(**payload['config'])
+            valid={config.number(i) for i in range(config.size)}
+            source=json.dumps(source_identity(payload),ensure_ascii=False)
+            rows=[]
+            for question, link in links.items():
+                if question not in valid: raise ValueError('Pregunta fuera del simulacro.')
+                tid=link.get('topic_id'); name=link.get('topic_name'); ref=link.get('reference','')
+                if not isinstance(tid,str) or not tid.strip() or not isinstance(name,str) or not name.strip() or not isinstance(ref,str):
+                    raise ValueError('Vínculo de tema no válido.')
+                rows.append((attempt_id,question,tid.strip(),name.strip(),ref,source))
+            db.execute('DELETE FROM attempt_topic_links WHERE attempt_id=?',(attempt_id,))
+            db.executemany('INSERT INTO attempt_topic_links VALUES (?,?,?,?,?,?)',rows)
+
+    def topic_links(self, attempt_id=None):
+        """Only return links for the current question source; never stale associations."""
+        from .topic_progress import source_identity
+        query='SELECT t.attempt_id,t.question,t.topic_id,t.topic_name,t.reference,t.source,a.payload FROM attempt_topic_links t JOIN saved_attempts a ON a.id=t.attempt_id'
+        args=() if attempt_id is None else (attempt_id,)
+        if args: query+=' WHERE t.attempt_id=?'
+        out={}
+        with self.connection() as db:
+            for aid,q,tid,name,ref,source,raw in db.execute(query,args):
+                if json.loads(source)!=source_identity(json.loads(raw)): continue
+                out.setdefault(aid,{})[q]={'topic_id':tid,'topic_name':name,'reference':ref}
+        return out
 
     def delete_attempt(self, attempt_id):
         """Delete one archived attempt and its linked recovery draft, never other records."""

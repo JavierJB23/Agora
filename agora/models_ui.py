@@ -8,6 +8,8 @@ from .controls import SafeComboBox,SafeSpinBox
 from .models import Model,ModelLibrary,PRESETS,pdf_bytes,layout,color_name
 from .ui import button,label,frame,vertical,ASSETS
 from .manual import confirm
+from .progress import matches
+from .progress_ui import search
 
 
 def render_page(data,index,scale=1.5):
@@ -211,23 +213,34 @@ class ModelSection(QWidget):
 class ModelsPage(QWidget):
     def __init__(self,window):
         super().__init__(); self.main_window=window; self.library=None; self.thumbnails={}; l=vertical(self,spacing=16); back=button('Volver a Mi temario','book'); back.clicked.connect(lambda:window.library_stack.setCurrentIndex(0)); l.addWidget(back,0,Qt.AlignmentFlag.AlignLeft); l.addWidget(label('Mis modelos','heading'))
-        row=QHBoxLayout(); create=button('Crear modelo',role='primary'); create.clicked.connect(lambda:self.edit(Model())); row.addWidget(create); imp=button('Importar modelo en blanco',role='softAction'); imp.clicked.connect(self.import_external); row.addWidget(imp); row.addStretch(); l.addLayout(row)
+        row=QHBoxLayout(); create=button('Crear modelo',role='primary'); create.clicked.connect(lambda:self.edit(Model())); row.addWidget(create); imp=button('Importar modelo en blanco',role='softAction'); imp.clicked.connect(self.import_external); row.addWidget(imp); self.model_search=search('Buscar modelo…',self.refresh); row.addWidget(self.model_search,1); l.addLayout(row)
         self.preset_section=ModelSection('Modelos de Ágora',self); self.custom_section=ModelSection('Mis modelos personalizados',self); self.external_section=ModelSection('Modelos en blanco aprendidos',self)
         for section in (self.preset_section,self.custom_section,self.external_section): l.addWidget(section)
         self.presets=self.preset_section.grid; self.custom=self.custom_section.grid; self.external=self.external_section.grid; l.addStretch()
         for m in PRESETS: self.add_card(self.presets,m)
-    def refresh(self):
+    def refresh(self,*_):
+        while self.presets.count():
+            w=self.presets.takeAt(0).widget()
+            if w: w.hide(); w.deleteLater()
+        query=self.model_search.text()
+        for m in PRESETS:
+            if matches(query,m.name): self.add_card(self.presets,m)
+        if not self.presets.count(): self.presets.addWidget(label('No hay modelos que coincidan.','muted'),0,0,1,2)
+        self.preset_section.sync()
         while self.custom.count():
             item=self.custom.takeAt(0); w=item.widget()
             if w: w.hide(); w.deleteLater()
         self.thumbnails={m:p for m,p in self.thumbnails.items() if m in PRESETS}
         try:
             if self.library is None: self.library=ModelLibrary(self.main_window.storage.directory)
-            entries=self.library.entries()
-            if not entries: self.custom.addWidget(label('Todavía no hay modelos personalizados.','muted'),0,0,1,2)
+            entries=[(mid,m,date) for mid,m,date in self.library.entries() if matches(query,m.name)]
+            if not entries: self.custom.addWidget(label('No hay modelos que coincidan.' if query else 'Todavía no hay modelos personalizados.','muted'),0,0,1,2)
             for mid,m,date in entries: self.add_card(self.custom,m,mid,date)
         except Exception as e: self.custom.addWidget(label(str(e),wrap=True),0,0,1,2)
         self.custom_section.sync(); self.refresh_external()
+        if query.strip():
+            for section in (self.preset_section,self.custom_section,self.external_section):
+                if any(isinstance(section.grid.itemAt(i).widget(),QFrame) for i in range(section.grid.count())) and not section.expanded: section.toggle()
     def import_external(self):
         from .external_ui import import_model
         import_model(self); self.refresh_external()
@@ -244,8 +257,8 @@ class ModelsPage(QWidget):
             w=self.external.takeAt(0).widget()
             if w: w.hide(); w.deleteLater()
         try:
-            lib=get_library(self); entries=lib.entries()
-            if not entries: self.external.addWidget(label('Todavía no hay modelos en blanco aprendidos.','muted'),0,0,1,2)
+            lib=get_library(self); query=self.model_search.text(); entries=[(mid,name,date,meta) for mid,name,date,meta in lib.entries() if matches(query,name)]
+            if not entries: self.external.addWidget(label('No hay modelos que coincidan.' if query else 'Todavía no hay modelos en blanco aprendidos.','muted'),0,0,1,2)
             for i,(mid,name,date,meta) in enumerate(entries):
                 card=frame('tile'); h=QHBoxLayout(card); thumb=QLabel(); thumb.setFixedSize(88,118); thumb.setAlignment(Qt.AlignmentFlag.AlignCenter)
                 refs=lib.files(mid,'reference')

@@ -528,15 +528,13 @@ class ManualPage(QWidget):
 
     def show_result(self):
         r=self.result or evaluate(self.config,self.key,self.answers); self.result=r
-        p=panel(self.body); p.addWidget(label(self.config.name,'tileTitle',True)); p.addWidget(label(f'{format_number(r.grade)} / {format_number(self.config.maximum)}','headline'))
-        if r.grade is None: p.addWidget(label('No hay preguntas evaluables. No se puede calcular una nota.','muted',True))
-        grid=QGridLayout()
-        for i,(name,value,role) in enumerate((('Aciertos',r.correct,'correct'),('Errores',r.wrong,'wrong'),('En blanco',r.blank,'neutral'),('Anuladas ordinarias',r.annulled,'neutral'),('Reservas utilizadas',r.reserve_used,'neutral'),('Evaluables',r.effective,'neutral'))):
-            box=QFrame(); box.setObjectName('manualMetric'); l=QVBoxLayout(box); l.addWidget(label(str(value),role)); l.addWidget(label(name,'muted',True)); grid.addWidget(box,i//3,i%3)
-        p.addLayout(grid)
-        p.addWidget(label(f'Puntuación neta: {format_number(r.net)} · Penalización: {self.config.penalty} por error. Nota = puntuación neta × nota máxima / preguntas evaluables.','muted',True))
-        if r.raw_grade!=r.grade: p.addWidget(label('Nota sin límite mínimo: '+format_number(r.raw_grade),'muted'))
-        if r.annulled>r.reserve_used: p.addWidget(label(f'{r.annulled-r.reserve_used} anuladas sin reserva válida: excluidas del denominador.','muted',True))
+        from .progress_ui import result_summary
+        links={}
+        if self.attempt_id is not None and self.saved_snapshot:
+            from .topic_progress import source_identity
+            if source_identity(self.payload())==source_identity(self.saved_snapshot):
+                links=self.storage.topic_links(self.attempt_id).get(self.attempt_id,{})
+        self.metric_buttons=result_summary(self.body,self,self.config,r,self.annul_originals,links)
         t=panel(self.body); t.addWidget(label('Detalle de preguntas','tileTitle')); self.filter=SafeComboBox(); self.filter.addItems(['Todas','Aciertos','Errores','En blanco','Anuladas','Reservas']); t.addWidget(self.filter)
         self.table=QTableWidget(0,5); self.table.setHorizontalHeaderLabels(['Pregunta','Solución','Tu respuesta','Resultado','Sustituye a']); self.table.verticalHeader().hide(); self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows); self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); self.table.setMinimumHeight(270); self.table.setAlternatingRowColors(True); t.addWidget(self.table); self.filter.currentIndexChanged.connect(self.populate_table); self.populate_table()
         row=QHBoxLayout(); row.addWidget(btn('‹ Editar respuestas',lambda:self.move_stage(2))); row.addWidget(btn('Editar soluciones',lambda:self.move_stage(1))); row.addWidget(btn('Anular / restaurar pregunta',self.toggle_result_annulment,'softAction')); row.addStretch(); row.addWidget(btn('Nuevo simulacro',self.reset,'primary')); t.addLayout(row)

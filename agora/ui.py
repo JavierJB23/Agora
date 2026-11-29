@@ -9,6 +9,8 @@ from .storage import Storage
 from .manual import ManualPage, confirm
 from .controls import SafeComboBox, CenteredTile
 from .grading import ExamConfig, evaluate, format_number
+from .progress import matches
+from .progress_ui import ProgressPage, ReviewPage, search
 
 ASSETS = Path(__file__).resolve().parent.parent / 'assets'
 STYLE = '''
@@ -79,6 +81,9 @@ QPushButton#manualNumber[pending="true"][selected="true"] {background:#E6AFC9; c
 QPushButton#manualChoice, QPushButton#manualClear {text-align:center; padding:5px 2px; border-radius:7px;}
 QPushButton#manualChoice:checked {background:#A55379; color:white; border-color:#904268; font-weight:700;}
 QPushButton:disabled {color:#BBA9B2; background:#F8F5F7;}
+QPushButton#resultMetric {background:#FFF7FA; border:1px solid #EEDDE5; border-radius:10px; padding:0;}
+QPushButton#resultMetric:hover {background:#F4D6E3; border-color:#C27A9E;}
+QPushButton#resultMetric:focus {border:2px solid #A55379;}
 QFrame#manualMetric {background:#FFF7FA; border:1px solid #EEDDE5; border-radius:10px;}
 QLabel#correct, QLabel#wrong, QLabel#neutral {font-size:25px; font-weight:650; color:#75405B;}
 QLabel#correct {color:#30764D;} QLabel#wrong {color:#A13952;}
@@ -173,6 +178,10 @@ class MainWindow(QMainWindow):
                 l=self.page('manual'); self.manual=ManualPage(self.storage,lambda:self.go('home')); l.addWidget(self.manual)
             elif m.key=='history': self.make_history()
             elif m.key=='library': self.make_library()
+            elif m.key=='progress':
+                l=self.page('progress'); self.progress_page=ProgressPage(self.storage,lambda:self.go('home')); l.addWidget(self.progress_page); l.addStretch()
+            elif m.key=='errors':
+                l=self.page('errors'); self.review_page=ReviewPage(self); l.addWidget(self.review_page); l.addStretch()
             elif m.key=='automatic':
                 l=self.page('automatic'); self.automatic=ManualPage(self.storage,lambda:self.go('home'),mode='automatic'); l.addWidget(self.automatic)
             else: self.make_module(m)
@@ -194,6 +203,8 @@ class MainWindow(QMainWindow):
         if key=='home': self.refresh_home()
         if key=='settings': self.load_settings()
         if key=='history': self.refresh_history()
+        if key=='progress': self.progress_page.refresh()
+        if key=='errors': self.review_page.refresh()
         if key=='library': self.library_stack.setCurrentIndex(0)
         self.sync_nav(key); self.stack.setCurrentWidget(self.pages[key])
         if key in ('manual','automatic'): getattr(self,key).focus_entry()
@@ -216,7 +227,7 @@ class MainWindow(QMainWindow):
         archive=QWidget(); al=vertical(archive,spacing=16); tabs.addTab(archive,'Mis plantillas')
         back=button('Volver a Mi temario','book'); back.clicked.connect(lambda:self.library_stack.setCurrentIndex(0)); al.addWidget(back,0,Qt.AlignmentFlag.AlignLeft); al.addWidget(label('Mis plantillas','heading'))
         pane=frame(); pl=vertical(pane,(18,18,18,18),12); al.addWidget(pane)
-        toolbar=QHBoxLayout(); imp=button('Importar plantillas','template','primary'); imp.clicked.connect(self.import_library); toolbar.addWidget(imp); toolbar.addStretch(); toolbar.addWidget(label('Ordenar por')); self.library_sort=SafeComboBox()
+        toolbar=QHBoxLayout(); imp=button('Importar plantillas','template','primary'); imp.clicked.connect(self.import_library); toolbar.addWidget(imp); self.library_search=search('Buscar plantilla…',self.refresh_library); toolbar.addWidget(self.library_search,1); toolbar.addWidget(label('Ordenar por')); self.library_sort=SafeComboBox()
         for title,value in [('Más recientes','new'),('Más antiguas','old'),('Nombre A–Z','az'),('Nombre Z–A','za')]: self.library_sort.addItem(title,value)
         toolbar.addWidget(self.library_sort); pl.addLayout(toolbar)
         items=QWidget(); self.library_layout=vertical(items,spacing=10); pl.addWidget(items); al.addStretch()
@@ -259,7 +270,7 @@ class MainWindow(QMainWindow):
         except Exception as e: QMessageBox.warning(self,'No se pudo abrir',str(e))
         self.refresh_library()
 
-    def refresh_library(self):
+    def refresh_library(self,*_):
         from datetime import datetime
         from .library_ui import consult_document,consult_template
         l=self.library_layout
@@ -268,7 +279,8 @@ class MainWindow(QMainWindow):
             if w: w.hide(); w.deleteLater()
         try: entries=self.storage.library_entries(self.library_sort.currentData() or 'new')
         except Exception as e: l.addWidget(label('No se pudo consultar la biblioteca: '+str(e),wrap=True)); return
-        if not entries: l.addWidget(label('Todavía no hay plantillas.','muted'))
+        query=self.library_search.text(); entries=[e for e in entries if matches(query,e['name'],e.get('filename') or '')]
+        if not entries: l.addWidget(label('No hay plantillas que coincidan.' if query else 'Todavía no hay plantillas.','muted'))
         for e in entries:
             item=frame('tile'); h=QHBoxLayout(item); h.setContentsMargins(12,12,12,12); info=QVBoxLayout(); info.addWidget(label(e['name'],'tileTitle',True))
             size=f"{e['size']/1024/1024:.2f} MB" if e['size'] is not None else 'Sin archivo original'
@@ -307,8 +319,9 @@ class MainWindow(QMainWindow):
     def make_history(self):
         l=self.page('history'); back=button('Volver al inicio','home'); back.clicked.connect(lambda:self.go('home')); l.addWidget(back,0,Qt.AlignmentFlag.AlignLeft)
         l.addWidget(label('Mis simulacros','heading')); l.addWidget(label('Simulacros manuales y automáticos, tanto en curso como finalizados.','muted',True))
+        self.history_search=search('Buscar simulacro…',self.refresh_history); l.addWidget(self.history_search)
         self.history_panel=frame(); self.history_layout=vertical(self.history_panel,(20,20,20,20),12); l.addWidget(self.history_panel); l.addStretch()
-    def refresh_history(self):
+    def refresh_history(self,*_):
         from datetime import datetime
         l=self.history_layout
         while l.count():
@@ -316,7 +329,8 @@ class MainWindow(QMainWindow):
             if w: w.hide(); w.deleteLater()
         try: rows=self.storage.attempts()
         except Exception as e: l.addWidget(label('No se pudieron leer los simulacros: '+str(e),wrap=True)); return
-        if not rows: l.addWidget(label('Todavía no hay simulacros guardados. Pulsa Guardar progreso en cualquiera de los correctores.','muted',True)); return
+        query=self.history_search.text(); rows=[(i,t,d) for i,t,d in rows if matches(query,d.get('form',{}).get('name',d['config']['name']), 'Corrección automática' if d.get('mode')=='automatic' else 'Corrección manual',datetime.fromisoformat(t).astimezone().strftime('%d/%m/%Y'))]
+        if not rows: l.addWidget(label('No hay simulacros que coincidan.' if query else 'Todavía no hay simulacros guardados. Pulsa Guardar progreso en cualquiera de los correctores.','muted',True)); return
         for i,stamp,d in rows:
             c=ExamConfig(**d['config']); answers=d['answers']; key=d['key']; count=sum(bool(v) for v in answers); complete=bool(d.get('key_source')) and all(key) and all(answers) and not d.get('form') and d.get('corrected',d.get('stage')==3)
             name=d.get('form',{}).get('name',c.name) or c.name
