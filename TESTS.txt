@@ -467,3 +467,8 @@ BLOCK 06E RC1 (v0.6.28) — lista de verificación en Windows
 5. Probar hoja desconocida sin modelo, TEST 10, simulacro 24, hoja 2023 y reservas. Deben mantener el flujo anterior sin diálogos nuevos.
 6. Releer hoja, comprobar vista previa y conservación de revisiones manuales, anular/desanular, recalcular, guardar y reabrir. El modelo, las imágenes y los recortes deben mantenerse cuando se usó el reconocimiento por modelo.
 7. Comprobar que el QR reutilizable y la biblioteca funcionan como en STABLE. No hay cambios en el OCR de solucionarios.
+
+
+BLOCK 07 RC1: 55 pruebas de progreso, puntuación, almacenamiento y biblioteca ejecutadas; 53 correctas y 2 gráficas omitidas por ausencia de PySide6. Compilación sintáctica correcta. Pruebas de interfaz y smoke EXE se ejecutan en GitHub Windows. Las dos pruebas físicas de modelos impresos de 06E siguen pendientes.
+
+BLOCK 07 RC2 v0.7.1: pruebas locales 58 OK (test_topic_progress 5, test_progress 6, test_storage 18, test_library 9, test_grading 20), 3 GUI omitidas por ausencia de PySide6. compileall OK. El resto de la suite queda incluido para GitHub; no se afirma haberlo ejecutado en esta revisión.

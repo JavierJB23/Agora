@@ -32,6 +32,8 @@ def smoke_test(report):
             w = MainWindow(Storage(folder))
             w.show()
             app.processEvents()
+            w.go('progress'); app.processEvents()
+            w.go('errors'); app.processEvents()
             w.go('automatic')
             app.processEvents()
             im = np.full((omr.HEIGHT, omr.WIDTH, 3), 250, np.uint8)
