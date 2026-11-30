@@ -1,3 +1,13 @@
+# Estado actual — v0.8.1 BLOCK 08B RC1
+
+- 08A: validado por el usuario. 08B: enunciados, biblioteca y consulta; pendiente de validar en Windows.
+- 08C: vinculación de preguntas al temario importado, con evidencia textual verificable y opción Sin coincidencia fiable; nunca inferir un tema por el nombre del simulacro ni inventar respuesta, explicación o referencia. Diferenciar solución oficial de la evidencia de estudio. Excluir enunciados pendientes de revisión de la vinculación automática.
+- 08D: completar Mi progreso y Repasar respuestas por tema, con trazabilidad y actualización de vínculos.
+- Entrenamiento, Plan de estudio y personalización posteriores.
+- Lector óptico: no se modifica ahora; revisar fotos desconocidas que fallen tras las pruebas de usuario.
+
+---
+
 # Actualización 06D FIX01 — v0.6.22
 
 Validar biblioteca externa, cantidades reales, numeración y orden multipágina, animación de secciones. Mantener 06C como estable. Siguiente 06E: integrar modelos aprendidos en el corrector tras validación de 06D.
