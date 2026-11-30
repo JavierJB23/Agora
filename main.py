@@ -32,6 +32,15 @@ def smoke_test(report):
             w = MainWindow(Storage(folder))
             w.show()
             app.processEvents()
+            # 08A: verify the packaged study library and its original/text archive.
+            from agora.topics import TopicLibrary
+            from reportlab.pdfgen import canvas
+            topic_buf=BytesIO(); topic_pdf=canvas.Canvas(topic_buf); topic_pdf.drawString(60,700,'Tema 1 - Prueba de biblioteca'); topic_pdf.save()
+            topic_lib=TopicLibrary(w.storage); topic_id=topic_lib.add('tema.pdf',topic_buf.getvalue(),'Tema 1','1')
+            w.go('library'); w.select_library_tab(0); app.processEvents()
+            if not topic_lib.fragments(topic_id) or w.topics_page.count.text()!='1 / 1 temas':
+                raise RuntimeError('Prueba de biblioteca de temas incorrecta')
+            topic_lib.delete(topic_id)
             w.go('progress'); app.processEvents()
             w.go('errors'); app.processEvents()
             w.go('automatic')
