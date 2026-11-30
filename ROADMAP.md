@@ -1,3 +1,11 @@
+# Estado actual — v0.8.2 BLOCK 08B FIX01
+
+- 08B: ajuste de selección directa de enunciados y revisión de rotulación incorrecta; validar en Windows. 08A y 07 siguen estables.
+- 08C: vinculación con evidencia textual y opción sin coincidencia, sin inventar referencias. Excluir enunciados pendientes de revisión. No avanzar hasta validar 08B.
+- Lector óptico: no se modifica, pendiente de afinar si fallan nuevas fotografías.
+
+---
+
 # Estado actual — v0.8.1 BLOCK 08B RC1
 
 - 08A: validado por el usuario. 08B: enunciados, biblioteca y consulta; pendiente de validar en Windows.

@@ -1,3 +1,9 @@
+# BLOCK 08B FIX01 (v0.8.2)
+
+Suite completa: 233 pruebas descubiertas, 183 superadas, 50 omitidas por falta de PySide6, 0 errores. Tesseract local 5.5.0. Pruebas específicas de enunciados: 13 superadas, 3 Qt pendientes (incluyen selección directa y editor de alternativas). Cinco PDF privados: 645 identificadores, sin cambios de numeración; S19 38 conserva A/A/B y propone A/B/C solo por acción del usuario. Verificar selección desplegable, sugerencias y Enter, cancelación de reemplazo, recuperación de instantáneas RC1, corrección manual y guardado, persistencia de nota y respuestas. Windows pendiente. No incluir material privado.
+
+---
+
 # BLOCK 06D — FIX01 (v0.6.22)
 
 - Mis modelos: tres secciones plegadas; abrir/cerrar por cabecera y Ocultar, animación fluida, todas independientes. Importar desde PC y QR; guardar, consultar, renombrar y eliminar; no debe aparecer MainWindow object is not callable.
