@@ -38,7 +38,23 @@ class QuestionnaireTests(unittest.TestCase):
     def test_invalid_key_only_rejected(self):
         with self.assertRaises(ValueError):parse_fragments([('Página 1','Respuestas correctas\n1. A\n2. B')])
     def test_duplicate_option_is_flagged(self):
-        q,w=parse_fragments([('Página 1','1. Pregunta\n    a) Primero\n    a) Segundo\n    b) Tercero')]);self.assertTrue(q[0].review);self.assertIn('Segundo',q[0].options['A']);self.assertNotIn('C',q[0].options);self.assertTrue(w)
+        q,w=parse_fragments([('Página 1','1. Pregunta\n    a) Primero\n    a) Segundo\n    b) Tercero')]);self.assertTrue(q[0].review);self.assertEqual(q[0].options,{'A':'Primero','B':'Tercero'});self.assertEqual(q[0].raw_options,[['A','Primero'],['A','Segundo'],['B','Tercero']]);self.assertEqual(q[0].ordered_options(),{'A':'Primero','B':'Segundo','C':'Tercero'});self.assertTrue(w)
+    def test_legacy_malformed_snapshot_and_manual_correction(self):
+        legacy=Question('38','Pregunta',{'A':'Salud mental [A fuera de secuencia] Área psicopatológica','B':'Área formativo-laboral'},'Página 9',True)
+        self.assertEqual(legacy.raw_options,[['A','Salud mental'],['A','Área psicopatológica'],['B','Área formativo-laboral']])
+        self.assertEqual(legacy.options,{'A':'Salud mental','B':'Área formativo-laboral'})
+        resolved=Question(legacy.number,legacy.stem,legacy.ordered_options(),legacy.reference,False,legacy.raw_options)
+        with tempfile.TemporaryDirectory() as d:
+            lib=QuestionnaireLibrary(Storage(d)); original=lib.archive('x.pdf',b'original',[legacy],[]); updated=lib.archive('x.pdf',b'original',[resolved],[])
+            self.assertNotEqual(original,updated); self.assertTrue(lib.load(original)[2][0].review); self.assertEqual(lib.load(updated)[2][0],resolved)
+            self.assertEqual(lib.load(updated)[2][0].options['B'],'Área psicopatológica')
+    def test_valid_rc1_hash_unchanged(self):
+        import hashlib,json
+        q=Question('1','Pregunta',{'A':'Uno','B':'Dos'},'Página 1')
+        old=asdict(q); del old['raw_options']; body=json.dumps([old],ensure_ascii=False,sort_keys=True)
+        expected=hashlib.sha256(b'.pdf\0original\0'+body.encode()).hexdigest()
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(QuestionnaireLibrary(Storage(d)).archive('x.pdf',b'original',[q],[]),expected)
     def test_gap_not_renumbered(self):
         q,w=parse_fragments([('Página 1','1. Pregunta\n    a) Uno\n    b) Dos\n3. Otra pregunta\n    a) Uno\n    b) Dos')]);self.assertEqual([x.number for x in q],['1','3']);self.assertTrue(w)
     def test_word_typed_numbering(self):
@@ -78,3 +94,44 @@ class QuestionnaireUITests(unittest.TestCase):
                     w.go(mode);m=getattr(w,mode);m.step_labels[4].click();self.assertEqual(m.stage,4);self.assertEqual(w.mobile_connection.destination()[0][1],4);m.attach_questionnaire(ref);self.assertEqual(m.payload()['questionnaire_ref'],ref);m.move_stage(1);m.install_key(ImportedKey(('A','B'),('C',)),'clave.pdf',3);self.assertEqual(m.questionnaire_ref,ref);m.answers[:]=['A','B','C'];from agora.grading import evaluate
                     m.result=evaluate(m.config,m.key,m.answers);m.move_stage(3);self.assertTrue(m.save_progress());aid=m.attempt_id;m.start_new();m.open_saved(aid);self.assertEqual(m.questionnaire_ref,ref);self.assertEqual(m.result.correct,2);m.move_stage(4);self.assertEqual(m.result.correct,2)
                 w.close();w.deleteLater();app.processEvents()
+
+    def test_direct_selection_and_search(self):
+        from agora.ui import MainWindow
+        from PySide6.QtWidgets import QLineEdit,QCompleter,QPushButton
+        from agora.controls import SafeComboBox
+        from unittest.mock import patch
+        app=QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as d:
+            w=MainWindow(Storage(d)); w.show(); app.processEvents(); lib=QuestionnaireLibrary(w.storage)
+            qs,ww=parse_fragments([('Página 1',SAMPLE)])
+            first=lib.archive('uno.pdf',b'uno',qs,ww); lib.register(first,'Examen primero')
+            second=lib.archive('dos.pdf',b'dos',qs,ww); lib.register(second,'Examen segundo')
+            with patch('agora.manual.ManualPage.allow_leave',return_value=True),patch('agora.manual.ManualPage.allow_enter',return_value=True):
+                for mode in ('manual','automatic'):
+                    w.go(mode); m=getattr(w,mode); m.move_stage(4); app.processEvents()
+                    combo=next(x for x in m.findChildren(SafeComboBox,'questionnaireCombo') if x.isVisible()); query=next(x for x in m.findChildren(QLineEdit,'questionnaireSearch') if x.isVisible())
+                    self.assertIsNotNone(combo); self.assertIsNotNone(query); self.assertIsNone(m.questionnaire_ref)
+                    self.assertNotIn('Usar',[b.text() for b in m.findChildren(QPushButton) if b.isVisible()])
+                    query.setText('priméro'); self.assertEqual(combo.count(),2); self.assertIsNone(m.questionnaire_ref)
+                    combo.setCurrentIndex(1); combo.activated.emit(1); app.processEvents(); self.assertEqual(m.questionnaire_ref,first)
+                    combo=next(x for x in m.findChildren(SafeComboBox,'questionnaireCombo') if x.isVisible()); query=next(x for x in m.findChildren(QLineEdit,'questionnaireSearch') if x.isVisible()); self.assertEqual(combo.currentData(),first)
+                    query.setText('segundo'); self.assertEqual(m.questionnaire_ref,first)
+                    completer=query.findChild(QCompleter); suggestion=completer.model().stringList()[0]
+                    with patch('agora.manual.confirm',return_value=False): completer.activated[str].emit(suggestion)
+                    self.assertEqual(m.questionnaire_ref,first); self.assertEqual(combo.currentData(),first)
+                    query.setText('segundo'); suggestion=completer.model().stringList()[0]
+                    with patch('agora.manual.confirm',return_value=True): completer.activated[str].emit(suggestion)
+                    app.processEvents(); self.assertEqual(m.questionnaire_ref,second)
+                    combo=next(x for x in m.findChildren(SafeComboBox,'questionnaireCombo') if x.isVisible()); self.assertEqual(combo.currentData(),second)
+                w.close(); w.deleteLater(); app.processEvents()
+    def test_editor_distributes_only_after_confirmation(self):
+        from agora.questionnaire_ui import QuestionEditor
+        from unittest.mock import patch
+        app=QApplication.instance() or QApplication([])
+        q=Question('38','Pregunta',{'A':'Uno [A fuera de secuencia] Dos','B':'Tres'},'Página 9',True)
+        editor=QuestionEditor(None,q)
+        self.assertEqual(editor.fields['A'].toPlainText(),'Uno'); self.assertEqual(editor.fields['B'].toPlainText(),'Tres'); self.assertEqual(editor.fields['C'].toPlainText(),'')
+        with patch('agora.questionnaire_ui.confirm',return_value=True): editor.distribute()
+        self.assertEqual([editor.fields[k].toPlainText() for k in 'ABC'],['Uno','Dos','Tres']); self.assertTrue(editor.pending.isChecked())
+        editor.pending.setChecked(False); editor.save(); self.assertFalse(editor.question.review); self.assertEqual(editor.question.raw_options,q.raw_options)
+        editor.deleteLater(); app.processEvents()
