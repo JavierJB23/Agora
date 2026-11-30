@@ -58,3 +58,14 @@ def topic_trend(responses):
     for r in responses:
         buckets.setdefault(r.attempt.id, []).append(r)
     return [(rows[0].attempt.stamp.strftime('%d/%m'), topic_accuracy(rows)) for rows in buckets.values()]
+
+
+def review_groups(attempts,links):
+    """Every evaluable attempt is shown once, including unlinked questions."""
+    out={}
+    for a in reversed(attempts):
+        for r in a.result.rows:
+            if r.status not in EVALUABLE: continue
+            tid=links.get(a.id,{}).get(r.number,{}).get('topic_id','')
+            out.setdefault(tid,[]).append((a,r))
+    return out
