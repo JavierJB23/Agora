@@ -1,41 +1,59 @@
 """Questionnaire library and review. A saved attempt owns a snapshot, not a mutable library link."""
 from pathlib import Path
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QMessageBox,QInputDialog,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QPlainTextEdit,QCheckBox,QLineEdit,QApplication)
+from PySide6.QtCore import Qt, QStringListModel
+from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QMessageBox,QInputDialog,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QPlainTextEdit,QCheckBox,QLineEdit,QApplication,QCompleter)
 from .manual import btn,label,panel,confirm
 from .progress_ui import clear,search
 from .controls import SafeComboBox
 from .import_ui import ImportDialog
 from .library_ui import consult_bytes,export_document
 from .questionnaires import QuestionnaireLibrary,Question,extract_questions,counts,EXTENSIONS
-import re
+from collections import Counter
 ALIGN=Qt.AlignmentFlag
 
 class QuestionEditor(QDialog):
     def __init__(self,parent,q):
-        super().__init__(parent); self.setWindowTitle('Revisar pregunta '+q.number); self.resize(690,690); l=QVBoxLayout(self)
-        l.addWidget(label('Pregunta '+q.number,'heading')); l.addWidget(label(q.reference,'muted')); l.addWidget(label('Enunciado')); self.stem=QPlainTextEdit(q.stem); l.addWidget(self.stem,2); self.fields={}
+        super().__init__(parent); self.setWindowTitle('Revisar pregunta '+q.number); self.resize(760,720); l=QVBoxLayout(self)
+        l.addWidget(label('Pregunta '+q.number,'heading')); l.addWidget(label(q.reference,'muted')); self.original=q; self.question=q
+        if q.review and q.raw_options:
+            source=panel(l,10)
+            source.addWidget(label('Rotulación original: alternativas fuera de secuencia','tileTitle',True))
+            printed=QPlainTextEdit('\n'.join(f'{k}. {v}' for k,v in q.raw_options)); printed.setReadOnly(True); printed.setMaximumHeight(105); source.addWidget(printed)
+            source.addWidget(label('Comprueba las letras con el original. Puedes distribuir los textos por orden y revisarlos antes de guardar. La solución oficial no cambia.','muted',True))
+            if q.ordered_options() is not None:
+                source.addWidget(btn('Distribuir alternativas por orden (A, B, C…)',self.distribute,'primary'),0,ALIGN.AlignLeft)
+        l.addWidget(label('Enunciado')); self.stem=QPlainTextEdit(q.stem); l.addWidget(self.stem,2); self.fields={}
+        editor_style='QPlainTextEdit { background: white; border: 1px solid #E8CEDB; border-radius: 8px; padding: 5px; } QPlainTextEdit:focus { border: 1px solid #A55379; }'
+        self.stem.setStyleSheet(editor_style)
         for k in 'ABCDE':
-            h=QHBoxLayout(); h.addWidget(label(k)); field=QPlainTextEdit(q.options.get(k,'')); field.setMaximumHeight(65); h.addWidget(field,1); l.addLayout(h); self.fields[k]=field
+            h=QHBoxLayout(); h.addWidget(label(k)); field=QPlainTextEdit(q.options.get(k,'')); field.setMaximumHeight(60); field.setStyleSheet(editor_style); h.addWidget(field,1); l.addLayout(h); self.fields[k]=field
         self.pending=QCheckBox('Pendiente de revisión'); self.pending.setChecked(q.review); l.addWidget(self.pending)
-        row=QHBoxLayout(); row.addWidget(btn('Cancelar',self.reject)); row.addWidget(btn('Guardar cambios',self.save,'primary')); l.addLayout(row); self.original=q; self.question=q
+        row=QHBoxLayout(); row.addWidget(btn('Cancelar',self.reject)); row.addWidget(btn('Guardar cambios',self.save,'primary')); l.addLayout(row)
+    def distribute(self):
+        proposal=self.original.ordered_options()
+        if proposal is None: return
+        if not confirm(self,'Distribuir alternativas','¿Asignar las letras A, B, C… según el orden impreso? Revisa el resultado y desmarca Pendiente de revisión cuando esté correcto.'): return
+        for k,field in self.fields.items(): field.setPlainText(proposal.get(k,''))
+        self.pending.setChecked(True)
     def save(self):
         stem=self.stem.toPlainText().strip(); options={k:v.toPlainText().strip() for k,v in self.fields.items() if v.toPlainText().strip()}
-        if not stem or (not self.pending.isChecked() and (len(options)<2 or list(options)!=list('ABCDE'[:len(options)]))):
-            QMessageBox.warning(self,'Revisar pregunta','Introduce el enunciado y las alternativas consecutivas, o déjala pendiente de revisión.'); return
-        self.question=Question(self.original.number,stem,options,self.original.reference,self.pending.isChecked()); self.accept()
+        raw=self.original.raw_options
+        if not stem or (not self.pending.isChecked() and (len(options)<2 or list(options)!=list('ABCDE'[:len(options)]) or (raw and len(raw)<=5 and len(options)!=len(raw)))):
+            QMessageBox.warning(self,'Revisar pregunta','Introduce el enunciado y todas las alternativas consecutivas, o déjala pendiente de revisión.'); return
+        self.question=Question(self.original.number,stem,options,self.original.reference,self.pending.isChecked(),raw); self.accept()
 
 class QuestionnaireReview(QDialog):
     def __init__(self,parent,name,data,questions,warnings,editable=False):
         super().__init__(parent); self.setWindowTitle('Revisar enunciados' if editable else 'Consultar enunciados'); self.resize(1000,690); self.questions=list(questions); self.warnings=warnings; self.editable=editable
         l=QVBoxLayout(self); l.addWidget(label(name,'heading',True)); self.summary=label('','muted',True); l.addWidget(self.summary)
-        if warnings: l.addWidget(label('\n'.join(warnings),'muted',True))
+        self.warning_label=label('','muted',True); l.addWidget(self.warning_label)
         self.table=QTableWidget(0,4); self.table.setHorizontalHeaderLabels(['Pregunta','Enunciado','Referencia','Estado']); self.table.verticalHeader().hide(); self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows); self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection); self.table.setAlternatingRowColors(True); h=self.table.horizontalHeader(); h.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents); h.setSectionResizeMode(1,QHeaderView.ResizeMode.Stretch); self.table.setWordWrap(True); self.table.verticalHeader().setDefaultSectionSize(55); l.addWidget(self.table,1); self.table.cellDoubleClicked.connect(lambda i,j:self.open_question(i))
         row=QHBoxLayout(); row.addWidget(btn('Consultar original',lambda:consult_bytes(self,name,data),'softAction')); row.addWidget(btn('Editar pregunta' if editable else 'Ver pregunta',lambda:self.open_question(self.table.currentRow()),'softAction')); row.addStretch(); row.addWidget(btn('Cancelar' if editable else 'Cerrar',self.reject));
         if editable: row.addWidget(btn('Confirmar enunciados',self.accept,'primary'))
         l.addLayout(row); self.fill()
     def fill(self):
-        q,r=counts(self.questions); self.summary.setText(f'{q} ordinarias · {r} reservas · {sum(x.review for x in self.questions)} pendientes de revisión'); self.table.setRowCount(len(self.questions))
+        q,r=counts(self.questions); pending=sum(x.review for x in self.questions); self.summary.setText(f'{q} ordinarias · {r} reservas · {pending} pendientes de revisión'); self.table.setRowCount(len(self.questions))
+        messages=[w for w in self.warnings if w!='Hay preguntas que requieren revisar sus alternativas.' or pending]; self.warning_label.setText('\n'.join(messages)); self.warning_label.setVisible(bool(messages))
         for i,x in enumerate(self.questions):
             for j,v in enumerate((x.number,x.stem,x.reference,'Revisar' if x.review else 'Detectada')):
                 item=QTableWidgetItem(v); item.setToolTip(v); self.table.setItem(i,j,item)
@@ -48,7 +66,7 @@ class QuestionnaireReview(QDialog):
         else: show_question(self,q)
 
 def show_question(parent,q,solution=None,answer=None):
-    d=QDialog(parent); d.setWindowTitle('Pregunta '+q.number); d.resize(700,530); l=QVBoxLayout(d); l.addWidget(label('Pregunta '+q.number,'heading')); l.addWidget(label(q.reference,'muted')); body=QPlainTextEdit(); body.setReadOnly(True); body.setPlainText(q.stem+'\n\n'+'\n\n'.join(k+'. '+v for k,v in q.options.items())); l.addWidget(body,1)
+    d=QDialog(parent); d.setWindowTitle('Pregunta '+q.number); d.resize(700,530); l=QVBoxLayout(d); l.addWidget(label('Pregunta '+q.number,'heading')); l.addWidget(label(q.reference,'muted')); body=QPlainTextEdit(); body.setReadOnly(True); body.setPlainText(q.stem+'\n\n'+'\n\n'.join(k+'. '+v for k,v in (q.raw_options if q.review and q.raw_options else q.options.items()))); l.addWidget(body,1)
     if q.review: l.addWidget(label('Enunciado pendiente de revisión.','muted',True))
     if solution is not None: l.addWidget(label('Solución oficial: '+solution+'   ·   Mi respuesta: '+str(answer),'tileTitle',True))
     l.addWidget(btn('Volver',d.reject)); d.exec()
@@ -105,18 +123,60 @@ class QuestionnairesPage(QWidget):
 
 def build_stage(page):
     lib=QuestionnaireLibrary(page.storage); p=panel(page.body); p.addWidget(label('Enunciados del simulacro','tileTitle')); p.addWidget(btn('Importar documento de preguntas',page.import_questions,'primary'))
-    row=QHBoxLayout(); combo=SafeComboBox(); combo.addItem('Selecciona enunciados guardados',None); records=lib.entries();
-    for ref,name,_,_,(q,r) in records:combo.addItem(f'{name} · {q}+{r}',ref)
-    query=QLineEdit(); query.setPlaceholderText('Buscar enunciados…'); query.setClearButtonEnabled(True)
-    def filter_rows(text):
-        combo.clear(); combo.addItem('Selecciona enunciados guardados',None)
-        for ref,name,_,_,(q,r) in lib.entries(text): combo.addItem(f'{name} · {q}+{r}',ref)
-    query.textChanged.connect(filter_rows); row.addWidget(combo,3); row.addWidget(query,2); row.addWidget(btn('Usar',lambda:page.attach_questionnaire(combo.currentData()),'softAction')); p.addLayout(row)
+    row=QHBoxLayout(); combo=SafeComboBox(); combo.setObjectName('questionnaireCombo')
+    query=QLineEdit(); query.setObjectName('questionnaireSearch'); query.setPlaceholderText('Buscar enunciados…'); query.setClearButtonEnabled(True)
+    model=QStringListModel(query); completer=QCompleter(model,query); completer.setCompletionMode(QCompleter.CompletionMode.UnfilteredPopupCompletion); completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive); completer.setMaxVisibleItems(8); completer.setWidget(query)
+    popup=completer.popup(); popup.setObjectName('questionnaireSuggestions'); popup.setMouseTracking(True); popup.viewport().setMouseTracking(True); popup.setAlternatingRowColors(True); popup.setTextElideMode(Qt.TextElideMode.ElideRight); popup.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
+    popup.setStyleSheet("QAbstractItemView#questionnaireSuggestions { background: #fffafd; alternate-background-color: #faedf4; color: #75405B; border: 1px solid #dfb9cc; border-radius: 8px; padding: 4px; outline: 0; selection-background-color: #a55379; selection-color: white; } QAbstractItemView#questionnaireSuggestions::item { padding: 8px 10px; min-height: 26px; border-bottom: 1px solid #efd5e2; } QAbstractItemView#questionnaireSuggestions::item:hover { background: #f1d0df; color: #75405B; } QAbstractItemView#questionnaireSuggestions::item:selected { background: #a55379; color: white; }")
+    suggestions={}; selecting=False
+    def filter_rows(text=''):
+        records=lib.entries(text); labels=[(f'{name} · {q}+{r}',ref) for ref,name,_,_,(q,r) in records]; duplicates=Counter(n for n,_ in labels)
+        suggestions.clear(); suggestions.update({(n if duplicates[n]==1 else f'{n} · #{ref[:10]}'):ref for n,ref in labels})
+        old=combo.blockSignals(True)
+        try:
+            combo.clear(); combo.addItem('Selecciona enunciados guardados',None)
+            for name,ref in suggestions.items(): combo.addItem(name,ref)
+            combo.setCurrentIndex(max(0,combo.findData(page.questionnaire_ref))); combo.setToolTip(f'{len(records)} enunciados encontrados')
+        finally: combo.blockSignals(old)
+        model.setStringList(list(suggestions))
+    def show_suggestions(text):
+        if text.strip() and suggestions:
+            completer.setCompletionPrefix(''); completer.complete()
+        else: popup.hide()
+    def choose(ref):
+        nonlocal selecting
+        if selecting: return
+        if not ref:
+            # The placeholder is not a request to detach the current document.
+            if page.questionnaire_ref:
+                query.clear(); filter_rows()
+            return
+        selecting=True
+        popup.hide()
+        # Typing/filtering never attaches an arbitrary match. Only activation does.
+        # Existing documents still use the same replacement confirmation.
+        try:
+            page.attach_questionnaire(ref)
+        finally:
+            if page.questionnaire_ref!=ref:
+                # Restore the actual document after a cancelled replacement.
+                query.clear(); filter_rows()
+            elif combo.isVisible():
+                # Already attached: restore actual selection without a needless render.
+                filter_rows(query.text())
+            selecting=False
+    def pick(text):
+        choose(suggestions.get(text))
+    def enter():
+        if query.text().strip() and len(suggestions)==1: choose(next(iter(suggestions.values())))
+        elif query.text().strip() and suggestions: show_suggestions(query.text())
+    filter_rows(); query.textChanged.connect(filter_rows); query.textEdited.connect(show_suggestions); query.returnPressed.connect(enter); completer.activated[str].connect(pick); combo.activated.connect(lambda i:choose(combo.itemData(i)))
+    row.addWidget(combo,3); row.addWidget(query,2); p.addLayout(row)
     if page.questionnaire_ref:
         try:
             name,data,questions,warnings=lib.load(page.questionnaire_ref); q,r=counts(questions); p.addWidget(label(f'{name} · {q} ordinarias · {r} reservas · {sum(x.review for x in questions)} pendientes de revisión','muted',True)); expected=page.expected_counts or (page.config.questions,page.config.reserves)
             if (q,r)!=expected:p.addWidget(label(f'Configuración: {expected[0]} ordinarias y {expected[1]} reservas. Comprueba la numeración; la corrección sigue usando el solucionario.','muted',True))
-            actions=QHBoxLayout(); actions.addWidget(btn('Consultar original',lambda:consult_bytes(page,name,data),'softAction')); actions.addWidget(btn('Revisar enunciados',page.edit_questions,'softAction')); actions.addWidget(btn('Guardar en biblioteca',lambda:ask_register(page,lib,page.questionnaire_ref,Path(name).stem.strip()),'softAction')); actions.addWidget(btn('Quitar documento',page.remove_questions,'softAction')); p.addLayout(actions)
+            actions=QHBoxLayout(); actions.addWidget(btn('Consultar original',lambda:consult_bytes(page,name,data),'softAction')); actions.addWidget(btn('Revisar enunciados',page.edit_questions,'softAction')); actions.addWidget(btn('Guardar en biblioteca',lambda:page.render() if ask_register(page,lib,page.questionnaire_ref,Path(name).stem.strip()) else None,'softAction')); actions.addWidget(btn('Quitar documento',page.remove_questions,'softAction')); p.addLayout(actions)
         except Exception as e:p.addWidget(label(str(e),'muted',True))
     else:p.addWidget(label('Sin documento de preguntas. Puedes continuar sin él.','muted',True))
     row=QHBoxLayout(); row.addWidget(btn('‹ Configuración',lambda:page.move_stage(0))); row.addStretch(); row.addWidget(btn('Continuar a soluciones ›' if page.questionnaire_ref else 'Omitir · Ir a soluciones ›',lambda:page.move_stage(1),'primary')); p.addLayout(row)

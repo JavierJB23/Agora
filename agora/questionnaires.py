@@ -15,6 +15,32 @@ class Question:
     options: dict
     reference: str
     review: bool=False
+    # Only for malformed printed alternatives. Retain the source order and labels.
+    raw_options: list | None=None
+
+    def __post_init__(self):
+        # RC1 snapshots stored repeated labels inside the preceding option. Decode
+        # those snapshots on read without rewriting the database or losing text.
+        if self.raw_options is not None or not self.review:
+            return
+        raw=[]; malformed=False
+        for letter,text in self.options.items():
+            parts=re.split(r'\s*\[([A-E]) fuera de secuencia\]\s*',text)
+            raw.append([letter,parts[0].strip()])
+            for i in range(1,len(parts),2):
+                raw.append([parts[i],parts[i+1].strip()]); malformed=True
+        if list(self.options)!=list('ABCDE'[:len(self.options)]): malformed=True
+        if malformed:
+            unique={}
+            for letter,text in raw: unique.setdefault(letter,text)
+            object.__setattr__(self,'options',unique)
+            object.__setattr__(self,'raw_options',raw)
+
+    def ordered_options(self):
+        """Explicit editor proposal only; never used to determine a solution."""
+        raw=self.raw_options
+        if not raw or len(raw)>5: return None
+        return {letter:pair[1] for letter,pair in zip('ABCDE',raw)}
 
 Q=re.compile(r'^\s*(?:(R\s*[-–]?\s*)?([1-9]\d{0,2})\s*[.,)]\s*)(\D.*)$',re.I)
 OPT=re.compile(r'^\s*([A-Ea-e])\s*[.)\-:]\s*(.+)$')
@@ -124,7 +150,11 @@ class QuestionnaireLibrary:
         if not questions: raise ValueError('No hay enunciados.')
         ids=[q.number for q in questions]
         if len(set(ids))!=len(ids) or any(not re.fullmatch(r'R?[1-9]\d{0,2}',v) for v in ids): raise ValueError('Numeración duplicada o no válida.')
-        body=json.dumps([asdict(q) for q in questions],ensure_ascii=False,sort_keys=True)
+        records=[asdict(q) for q in questions]
+        # Preserve the same snapshot hashes for already-valid RC1 documents.
+        for record in records:
+            if record['raw_options'] is None: del record['raw_options']
+        body=json.dumps(records,ensure_ascii=False,sort_keys=True)
         ref=hashlib.sha256(Path(name).suffix.lower().encode()+b'\0'+data+b'\0'+body.encode()).hexdigest()
         with self.storage.connection() as db: db.execute('INSERT OR IGNORE INTO question_documents VALUES (?,?,?,?,?)',(ref,Path(name).name,data,body,json.dumps(warnings,ensure_ascii=False)))
         return ref
