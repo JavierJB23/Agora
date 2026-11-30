@@ -33,6 +33,9 @@ class MobileConnection(QObject):
         for mode in ('manual','automatic'):
             if current is w.pages.get(mode):
                 p=getattr(w,mode)
+                if p.stage==4:
+                    from .questionnaires import EXTENSIONS
+                    return ((mode,4,p.questionnaire_ref,p.attempt_id),'Corrector '+('manual' if mode=='manual' else 'automático')+' · Enunciados · '+p.config.name,EXTENSIONS,1,p.receive_mobile_questions)
                 if p.stage==1: return ((mode,1,id(p.key),p.attempt_id),'Corrector '+('manual' if mode=='manual' else 'automático')+' · Soluciones · '+p.config.name,KEY_EXTENSIONS,1,p.receive_mobile_key)
                 if p.stage==2 and mode=='automatic':
                     from .omr import RESPONSE_EXTENSIONS
@@ -45,14 +48,17 @@ class MobileConnection(QObject):
         if current is w.pages.get('library') and w.library_stack.currentIndex()==1 and w.library_tabs.currentIndex()==2:
             from .omr import EXTENSIONS
             return (('library',2),'Mi temario · Mis modelos · Modelo en blanco',EXTENSIONS,20,w.models_page.receive_external)
+        if current is w.pages.get('library') and w.library_stack.currentIndex()==1 and w.library_tabs.currentIndex()==3:
+            from .questionnaires import EXTENSIONS
+            return (('library',3),'Mi temario · Mis enunciados',EXTENSIONS,20,w.questionnaires_page.receive)
         return None
     def screen_label(self):
         w=self.window
         for mode in ('manual','automatic'):
             if w.stack.currentWidget() is w.pages.get(mode):
-                p=getattr(w,mode); return 'Corrector '+('manual' if mode=='manual' else 'automático')+' · '+('Soluciones' if p.stage==1 else 'Respuestas')+' · '+p.config.name
+                p=getattr(w,mode); return 'Corrector '+('manual' if mode=='manual' else 'automático')+' · '+('Enunciados' if p.stage==4 else 'Soluciones' if p.stage==1 else 'Respuestas')+' · '+p.config.name
         if w.stack.currentWidget() is w.pages.get('library'):
-            return 'Mi temario · '+('Mis temas','Mis plantillas','Mis modelos')[w.library_tabs.currentIndex()]
+            return 'Mi temario · '+('Mis temas','Mis plantillas','Mis modelos','Mis enunciados')[w.library_tabs.currentIndex()]
         return 'Importar documento'
     def update_route(self):
         if not self.session: return None

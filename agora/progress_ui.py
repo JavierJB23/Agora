@@ -37,12 +37,16 @@ class MetricButton(QPushButton):
         self.clicked.connect(callback)
 
 
-def result_summary(layout,parent,config,result,originals,links=None):
+def saved_questions(storage,aid):
+    from .questionnaire_ui import load_questions
+    return load_questions(storage,(storage.load_attempt(aid) or {}).get('questionnaire_ref'))
+
+def result_summary(layout,parent,config,result,originals,links=None,questions=None):
     p=panel(layout); p.addWidget(text(config.name,'tileTitle',True)); p.addWidget(text(f'{format_number(result.grade)} / {format_number(config.maximum)}','headline'))
     if result.grade is None: p.addWidget(text('No hay preguntas evaluables. No se puede calcular una nota.','muted',True))
     grid=QGridLayout(); grid.setSpacing(9); buttons={}
     for i,(name,metric,role) in enumerate(METRICS):
-        b=MetricButton(name,getattr(result,metric),role,lambda checked=False,k=metric:QuestionReview(parent,config,result,originals,k,links).exec()); b.setProperty('metric',metric); grid.addWidget(b,i//3,i%3); buttons[metric]=b
+        b=MetricButton(name,getattr(result,metric),role,lambda checked=False,k=metric:QuestionReview(parent,config,result,originals,k,links,questions).exec()); b.setProperty('metric',metric); grid.addWidget(b,i//3,i%3); buttons[metric]=b
     p.addLayout(grid)
     p.addWidget(text(f'Puntuación neta: {format_number(result.net)} · Penalización: {config.penalty} por error. Nota = puntuación neta × nota máxima / preguntas evaluables.','muted',True))
     if result.raw_grade!=result.grade: p.addWidget(text('Nota sin límite mínimo: '+format_number(result.raw_grade),'muted'))
@@ -50,7 +54,7 @@ def result_summary(layout,parent,config,result,originals,links=None):
     return buttons
 
 class QuestionReview(QDialog):
-    def __init__(self,parent,config,result,originals,metric,links=None):
+    def __init__(self,parent,config,result,originals,metric,links=None,questions=None):
         super().__init__(parent); self.setWindowTitle('Repasar respuestas'); self.resize(940,650)
         screen=self.screen()
         if screen:
@@ -66,6 +70,10 @@ class QuestionReview(QDialog):
                 if j==3 and r.status in ('Acierto','Error'): item.setForeground(QColor('#30764D' if r.status=='Acierto' else '#A13952'))
                 self.table.setItem(i,j,item)
             link=(links or {}).get(r.number); self.table.setCellWidget(i,4,topic_reference_button(self,link))
+            q=(questions or {}).get(r.number)
+            if q:
+                from .questionnaire_ui import show_question
+                b=action(r.number+'  ›',lambda checked=False,x=q,row=r:show_question(self,x,'Anulada' if row.solution=='X' else row.solution,answer_text(config,row,originals)),'softAction'); b.setToolTip('Ver enunciado y alternativas'); self.table.setCellWidget(i,0,b)
         l.addWidget(self.table,1)
         if not rows: l.addWidget(text('No hay preguntas en esta categoría.','muted'))
         l.addWidget(text('La consulta del documento y las explicaciones estarán disponibles al integrar el temario.','muted',True))
@@ -89,7 +97,7 @@ class ReviewPage(QWidget):
         for a in shown:
             p=panel(self.items); row=QHBoxLayout(); info=QVBoxLayout(); info.addWidget(text(a.config.name,'tileTitle',True)); info.addWidget(text(('Corrección automática' if a.mode=='automatic' else 'Corrección manual')+' · Nota '+format_number(a.result.grade)+' / '+format_number(a.config.maximum),'muted',True)); info.addWidget(text(a.stamp.strftime('%d/%m/%Y · %H:%M'),'muted')); row.addLayout(info,1); row.addWidget(action('Abrir',lambda checked=False,x=a:self.open_result(x),'softAction')); p.addLayout(row)
     def open_result(self,a):
-        self.last_query=self.search.text(); self.selected=a.id; clear(self.root); self.root.addWidget(action('‹ Volver a Repasar respuestas',self.build_list),0,ALIGN.AlignLeft); self.root.addWidget(text('Repasar respuestas','heading')); self.metric_buttons=result_summary(self.root,self,a.config,a.result,a.originals,self.storage.topic_links(a.id).get(a.id,{})); self.root.addStretch()
+        self.last_query=self.search.text(); self.selected=a.id; clear(self.root); self.root.addWidget(action('‹ Volver a Repasar respuestas',self.build_list),0,ALIGN.AlignLeft); self.root.addWidget(text('Repasar respuestas','heading')); self.metric_buttons=result_summary(self.root,self,a.config,a.result,a.originals,self.storage.topic_links(a.id).get(a.id,{}),saved_questions(self.storage,a.id)); self.root.addStretch()
 
 class TrendChart(QWidget):
     def __init__(self,points,scale=10):
@@ -157,7 +165,7 @@ class ProgressPage(QWidget):
 
     def open_attempt(self,a):
         dlg=QDialog(self); dlg.setWindowTitle('Repasar respuestas'); dlg.resize(820,440); l=QVBoxLayout(dlg); l.addWidget(action('‹ Volver',dlg.reject),0,ALIGN.AlignLeft)
-        result_summary(l,dlg,a.config,a.result,a.originals,self.storage.topic_links(a.id).get(a.id,{})); l.addStretch(); dlg.exec()
+        result_summary(l,dlg,a.config,a.result,a.originals,self.storage.topic_links(a.id).get(a.id,{}),saved_questions(self.storage,a.id)); l.addStretch(); dlg.exec()
 
     def render_topics(self,attempts):
         linked=topic_responses(attempts,self.storage.topic_links()); total=sum(a.result.effective for a in attempts)

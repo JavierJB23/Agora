@@ -219,7 +219,7 @@ class MainWindow(QMainWindow):
         root=QWidget(); rl=vertical(root,spacing=16); self.library_stack.addWidget(root)
         back=button('Volver al inicio','home'); back.clicked.connect(lambda:self.go('home')); rl.addWidget(back,0,Qt.AlignmentFlag.AlignLeft)
         rl.addWidget(label('Mi temario','heading')); tiles=QHBoxLayout(); self.library_buttons=[]
-        for i,(name,symbol) in enumerate((('Mis temas','books'),('Mis plantillas','template'),('Mis modelos','model'))):
+        for i,(name,symbol) in enumerate((('Mis temas','books'),('Mis plantillas','template'),('Mis modelos','model'),('Mis enunciados','clipboard'))):
             b=CenteredTile(name,icon(symbol)); b.setMinimumSize(125,180); b.setMaximumSize(220,220); b.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed); b.setFixedHeight(200); b.clicked.connect(lambda checked=False,j=i:self.select_library_tab(j)); tiles.addWidget(b,1); self.library_buttons.append(b)
         tiles.addStretch(); rl.addLayout(tiles); rl.addStretch()
         tabs=QTabWidget(); tabs.setObjectName('libraryTabs'); tabs.tabBar().hide(); self.library_tabs=tabs; tabs.currentChanged.connect(self.mobile_connection.invalidate); self.library_stack.addWidget(tabs)
@@ -235,12 +235,15 @@ class MainWindow(QMainWindow):
         self.library_sort.currentIndexChanged.connect(lambda *_:self.refresh_library())
         from .models_ui import ModelsPage
         self.models_page=ModelsPage(self); tabs.addTab(self.models_page,'Mis modelos')
+        from .questionnaire_ui import QuestionnairesPage
+        self.questionnaires_page=QuestionnairesPage(self); tabs.addTab(self.questionnaires_page,'Mis enunciados')
 
     def select_library_tab(self,index):
         self.library_tabs.setCurrentIndex(index); self.library_stack.setCurrentIndex(1)
         if index==0: self.topics_page.refresh()
         if index==1: self.refresh_library()
         if index==2: self.models_page.refresh()
+        if index==3: self.questionnaires_page.refresh()
 
     def import_library(self):
         from .import_ui import ImportDialog

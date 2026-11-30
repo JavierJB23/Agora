@@ -9,8 +9,10 @@ EVALUABLE = ('Acierto', 'Error', 'En blanco')
 def source_identity(payload):
     """A correction or rename is not a new question source; replacing it is."""
     c = payload.get('config') or {}
-    return [payload.get('document_ref') or '', payload.get('key_source') or '',
+    identity=[payload.get('document_ref') or '', payload.get('key_source') or '',
             c.get('questions'), c.get('reserves'), c.get('options')]
+    if payload.get('questionnaire_ref'): identity.append(payload['questionnaire_ref'])
+    return identity
 
 
 @dataclass(frozen=True)
