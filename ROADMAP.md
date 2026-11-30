@@ -150,3 +150,9 @@ Añadir perspectiva Por tema sin sustituir Por simulacro; mantener el detalle de
 
 # BLOCK 08A RC1 — v0.8.0
 BLOCK 07 v0.7.1 STABLE según validación 30/30. Biblioteca de temas, originales y texto con referencias. Siguiente: 08B importación de enunciados y asociación con simulacros; 08C vinculación verificada a temas y referencias, explicación y progreso por tema. Pendiente OCR de temario escaneado y reevaluar lector de respuestas con fotos nuevas más adelante. Mantener compilación manual.
+
+## BLOCK 08B FIX01 — v0.8.2 STABLE
+Validado 17/17 en Windows. Selección automática y revisión de erratas. Pendiente afinar OMR con fotografías nuevas, a petición del usuario después de completar las funciones principales.
+
+## BLOCK 08C RC1 — v0.8.3
+Vinculación léxica local y trazable por pregunta; coincidencias fuertes, propuestas revisables y sin coincidencia suficiente. Asignación y rechazo manual persistentes, reindexación de nuevos temas, progreso real por tema, repaso por simulacro intacto y por temas mediante desplegables independientes, buscador, filtro, recuentos, renombrado y procedencia por intento. No se generan explicaciones ni se garantiza comprensión semántica. Validar precisión y cobertura con más casos reales antes de declarar STABLE; priorizar precisión sobre asignación forzada. 08D: refinar recuperación semántica local, explicaciones fundamentadas y preguntas repetidas; 09 Entrenamiento; 10 Plan de estudio; personalización y revisión final del lector óptico. Compilación manual y sin material privado.
