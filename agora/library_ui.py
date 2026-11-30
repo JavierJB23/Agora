@@ -18,6 +18,10 @@ def export_document(parent,name,data):
 def consult_document(parent,storage,ref):
     try: name,data=storage.load_solution_document(ref)
     except Exception as e: QMessageBox.warning(parent,'Documento no disponible',str(e)); return
+    return consult_bytes(parent,name,data)
+
+
+def consult_bytes(parent,name,data):
     dlg=QDialog(parent); dlg.setWindowTitle('Consultar documento original'); dlg.resize(800,720); lay=QVBoxLayout(dlg)
     lay.addWidget(label(name,'heading',True))
     if Path(name).suffix.lower() in ('.jpg','.jpeg','.png'):

@@ -33,6 +33,8 @@ class Storage:
             db.execute('CREATE TABLE IF NOT EXISTS saved_attempts (id INTEGER PRIMARY KEY, updated TEXT NOT NULL, payload TEXT NOT NULL)')
             # Additive table: older versions can still open the existing database.
             db.execute('CREATE TABLE IF NOT EXISTS attempt_topic_links (attempt_id INTEGER NOT NULL REFERENCES saved_attempts(id) ON DELETE CASCADE, question TEXT NOT NULL, topic_id TEXT NOT NULL, topic_name TEXT NOT NULL, reference TEXT NOT NULL, source TEXT NOT NULL, PRIMARY KEY(attempt_id,question))')
+            from .topics import schema as topic_schema
+            topic_schema(db)
             db.execute('CREATE TABLE IF NOT EXISTS optical_pages (id TEXT PRIMARY KEY, original BLOB NOT NULL, aligned BLOB NOT NULL, marks TEXT NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS solution_documents (id TEXT PRIMARY KEY, name TEXT NOT NULL, data BLOB NOT NULL)')
             for table in ('manual_templates','solution_documents'):

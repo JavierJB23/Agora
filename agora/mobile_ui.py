@@ -37,6 +37,9 @@ class MobileConnection(QObject):
                 if p.stage==2 and mode=='automatic':
                     from .omr import RESPONSE_EXTENSIONS
                     return ((mode,2,id(p.reader),p.attempt_id),'Corrector automático · Respuestas · '+p.config.name,RESPONSE_EXTENSIONS,20,p.reader.import_items)
+        if current is w.pages.get('library') and w.library_stack.currentIndex()==1 and w.library_tabs.currentIndex()==0:
+            from .topics import EXTENSIONS
+            return (('library',0),'Mi temario · Mis temas',EXTENSIONS,20,w.topics_page.receive)
         if current is w.pages.get('library') and w.library_stack.currentIndex()==1 and w.library_tabs.currentIndex()==1:
             return (('library',1),'Mi temario · Mis plantillas',KEY_EXTENSIONS,20,w.receive_library_items)
         if current is w.pages.get('library') and w.library_stack.currentIndex()==1 and w.library_tabs.currentIndex()==2:
@@ -48,7 +51,8 @@ class MobileConnection(QObject):
         for mode in ('manual','automatic'):
             if w.stack.currentWidget() is w.pages.get(mode):
                 p=getattr(w,mode); return 'Corrector '+('manual' if mode=='manual' else 'automático')+' · '+('Soluciones' if p.stage==1 else 'Respuestas')+' · '+p.config.name
-        if w.stack.currentWidget() is w.pages.get('library'): return 'Mi temario · Mis plantillas'
+        if w.stack.currentWidget() is w.pages.get('library'):
+            return 'Mi temario · '+('Mis temas','Mis plantillas','Mis modelos')[w.library_tabs.currentIndex()]
         return 'Importar documento'
     def update_route(self):
         if not self.session: return None

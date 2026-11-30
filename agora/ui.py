@@ -223,7 +223,8 @@ class MainWindow(QMainWindow):
             b=CenteredTile(name,icon(symbol)); b.setMinimumSize(125,180); b.setMaximumSize(220,220); b.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed); b.setFixedHeight(200); b.clicked.connect(lambda checked=False,j=i:self.select_library_tab(j)); tiles.addWidget(b,1); self.library_buttons.append(b)
         tiles.addStretch(); rl.addLayout(tiles); rl.addStretch()
         tabs=QTabWidget(); tabs.setObjectName('libraryTabs'); tabs.tabBar().hide(); self.library_tabs=tabs; tabs.currentChanged.connect(self.mobile_connection.invalidate); self.library_stack.addWidget(tabs)
-        themes=QWidget(); tl=vertical(themes,spacing=16); back=button('Volver a Mi temario','book'); back.clicked.connect(lambda:self.library_stack.setCurrentIndex(0)); tl.addWidget(back,0,Qt.AlignmentFlag.AlignLeft); tl.addWidget(label('Mis temas','heading')); tl.addWidget(label('Temario de estudio','tileTitle')); tl.addStretch(); tabs.addTab(themes,'Mis temas')
+        from .topics_ui import TopicsPage
+        self.topics_page=TopicsPage(self); tabs.addTab(self.topics_page,'Mis temas')
         archive=QWidget(); al=vertical(archive,spacing=16); tabs.addTab(archive,'Mis plantillas')
         back=button('Volver a Mi temario','book'); back.clicked.connect(lambda:self.library_stack.setCurrentIndex(0)); al.addWidget(back,0,Qt.AlignmentFlag.AlignLeft); al.addWidget(label('Mis plantillas','heading'))
         pane=frame(); pl=vertical(pane,(18,18,18,18),12); al.addWidget(pane)
@@ -237,6 +238,7 @@ class MainWindow(QMainWindow):
 
     def select_library_tab(self,index):
         self.library_tabs.setCurrentIndex(index); self.library_stack.setCurrentIndex(1)
+        if index==0: self.topics_page.refresh()
         if index==1: self.refresh_library()
         if index==2: self.models_page.refresh()
 
