@@ -114,10 +114,6 @@ class ManualPage(QWidget):
         try:
             d=self.payload(True); self.attempt_id=self.storage.save_attempt(d,self.attempt_id,self.optical_cache.get('records',{}).values()); self.saved_snapshot=dict(d,attempt_id=self.attempt_id)
             self.persist_failed=False; self.notice.setText('Progreso guardado en Mis simulacros.')
-            if d.get('corrected') and d.get('questionnaire_ref'):
-                from .topic_match_ui import synchronize
-                synchronize(self,self.storage,self.attempt_id)
-                if self.stage==3: self.render()
             return True
         except Exception as e:
             QMessageBox.warning(self,'No se pudo guardar',str(e)); return False
@@ -586,14 +582,8 @@ class ManualPage(QWidget):
     def show_result(self):
         r=self.result or evaluate(self.config,self.key,self.answers); self.result=r
         from .progress_ui import result_summary
-        links={}; link_aid=None
-        if self.attempt_id is not None and self.saved_snapshot:
-            from .topic_progress import source_identity
-            if source_identity(self.payload())==source_identity(self.saved_snapshot) and self.key==self.saved_snapshot.get("key"):
-                link_aid=self.attempt_id
-                links=self.storage.topic_links(self.attempt_id).get(self.attempt_id,{})
         from .questionnaire_ui import load_questions
-        self.metric_buttons=result_summary(self.body,self,self.config,r,self.annul_originals,links,load_questions(self.storage,self.questionnaire_ref),self.storage,link_aid)
+        self.metric_buttons=result_summary(self.body,self,self.config,r,self.annul_originals,questions=load_questions(self.storage,self.questionnaire_ref))
         t=panel(self.body); t.addWidget(label('Detalle de preguntas','tileTitle')); self.filter=SafeComboBox(); self.filter.addItems(['Todas','Aciertos','Errores','En blanco','Anuladas','Reservas']); t.addWidget(self.filter)
         self.table=QTableWidget(0,5); self.table.setHorizontalHeaderLabels(['Pregunta','Solución','Tu respuesta','Resultado','Sustituye a']); self.table.verticalHeader().hide(); self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows); self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); self.table.setMinimumHeight(270); self.table.setAlternatingRowColors(True); t.addWidget(self.table); self.filter.currentIndexChanged.connect(self.populate_table); self.populate_table()
         row=QHBoxLayout(); row.addWidget(btn('‹ Editar respuestas',lambda:self.move_stage(2))); row.addWidget(btn('Editar soluciones',lambda:self.move_stage(1))); row.addWidget(btn('Anular / restaurar pregunta',self.toggle_result_annulment,'softAction')); row.addStretch(); row.addWidget(btn('Nuevo simulacro',self.reset,'primary')); t.addLayout(row)

@@ -1,8 +1,9 @@
 """Result consultation and progress dashboard; no mutation of the saved attempt."""
 from PySide6.QtCore import Qt, QRectF, QPointF
 from PySide6.QtGui import QPainter, QColor, QPen, QFont, QPainterPath
-from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QGridLayout,QFrame,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QSizePolicy,QApplication,QInputDialog,QMessageBox)
+from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QGridLayout,QFrame,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QSizePolicy,QApplication,QInputDialog,QMessageBox,QTextBrowser)
 from .controls import SafeComboBox
+from .review import item_for, items_for, question_html
 from .grading import format_number
 from .progress import METRICS, metric_rows, answer_text, completed_attempts, filter_attempts, summarize, trend, matches
 
@@ -46,7 +47,7 @@ def result_summary(layout,parent,config,result,originals,links=None,questions=No
     if result.grade is None: p.addWidget(text('No hay preguntas evaluables. No se puede calcular una nota.','muted',True))
     grid=QGridLayout(); grid.setSpacing(9); buttons={}
     for i,(name,metric,role) in enumerate(METRICS):
-        b=MetricButton(name,getattr(result,metric),role,lambda checked=False,k=metric:QuestionReview(parent,config,result,originals,k,storage.topic_links(aid).get(aid,{}) if storage is not None and aid is not None else links,questions,storage,aid).exec()); b.setProperty('metric',metric); grid.addWidget(b,i//3,i%3); buttons[metric]=b
+        b=MetricButton(name,getattr(result,metric),role,lambda checked=False,k=metric:QuestionReview(parent,config,result,originals,k,questions=questions).exec()); b.setProperty('metric',metric); grid.addWidget(b,i//3,i%3); buttons[metric]=b
     p.addLayout(grid)
     p.addWidget(text(f'Puntuación neta: {format_number(result.net)} · Penalización: {config.penalty} por error. Nota = puntuación neta × nota máxima / preguntas evaluables.','muted',True))
     if result.raw_grade!=result.grade: p.addWidget(text('Nota sin límite mínimo: '+format_number(result.raw_grade),'muted'))
@@ -54,33 +55,45 @@ def result_summary(layout,parent,config,result,originals,links=None,questions=No
     return buttons
 
 class QuestionReview(QDialog):
-    def __init__(self,parent,config,result,originals,metric,links=None,questions=None,storage=None,aid=None):
-        super().__init__(parent); self.setWindowTitle('Repasar respuestas'); self.resize(940,650)
+    """One direct dialog for a filtered sequence; no intermediate list."""
+    def __init__(self,parent,config=None,result=None,originals=None,metric=None,links=None,questions=None,storage=None,aid=None,*,items=None,start=0,title=None):
+        super().__init__(parent); self.setWindowTitle('Repasar respuestas'); self.resize(850,610)
         screen=self.screen()
         if screen:
-            size=screen.availableGeometry(); self.resize(min(940,size.width()-40),min(650,size.height()-70))
-        l=QVBoxLayout(self); l.addWidget(action('‹ Volver',self.reject),0,ALIGN.AlignLeft)
-        title=next((n for n,k,_ in METRICS if k==metric),'Todas las preguntas'); rows=metric_rows(result,metric)
-        l.addWidget(text(title+' · '+str(len(rows)),'heading',True)); l.addWidget(text(config.name,'tileTitle',True))
-        self.table=QTableWidget(len(rows),5); self.table.setHorizontalHeaderLabels(['Pregunta','Solución','Mi respuesta','Resultado','Ver en temario']); self.table.verticalHeader().hide(); self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection); self.table.setAlternatingRowColors(True); self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); self.table.horizontalHeader().setMinimumSectionSize(80); self.table.verticalHeader().setDefaultSectionSize(45)
-        for i,r in enumerate(rows):
-            status=r.status+(f' · sustituye a {r.replaces}' if r.replaces else '')
-            for j,value in enumerate((r.number,'Anulada' if r.solution=='X' else r.solution,answer_text(config,r,originals),status)):
-                item=QTableWidgetItem(value); item.setTextAlignment(ALIGN.AlignCenter); item.setToolTip(value)
-                if j==3 and r.status in ('Acierto','Error'): item.setForeground(QColor('#30764D' if r.status=='Acierto' else '#A13952'))
-                self.table.setItem(i,j,item)
-            link=(links or {}).get(r.number); q=(questions or {}).get(r.number)
-            self.table.setCellWidget(i,4,topic_reference_button(self,link,storage,aid,q,r,config,originals))
-            if q:
-                from .questionnaire_ui import show_question
-                b=action(r.number+'  ›',lambda checked=False,x=q,row=r:show_question(self,x,'Anulada' if row.solution=='X' else row.solution,answer_text(config,row,originals)),'softAction'); b.setToolTip('Ver enunciado y alternativas'); self.table.setCellWidget(i,0,b)
-        l.addWidget(self.table,1)
-        if not rows: l.addWidget(text('No hay preguntas en esta categoría.','muted'))
-        l.addWidget(text('Ver en temario muestra coincidencias documentales o permite asignar un tema. Las soluciones oficiales no cambian.','muted',True))
+            size=screen.availableGeometry(); self.resize(min(850,size.width()-40),min(610,size.height()-70))
+        self.items=list(items if items is not None else items_for(config,result,originals or {},metric,questions)); self.index=max(0,min(start,len(self.items)-1)); self.category=title or next((n for n,k,_ in METRICS if k==metric),'Todas las preguntas')
+        l=QVBoxLayout(self); l.setSpacing(12)
+        top=QGridLayout(); top.setColumnStretch(0,1); top.setColumnStretch(1,1); top.setColumnStretch(2,1); top.setColumnMinimumWidth(0,240); top.setColumnMinimumWidth(2,240)
+        self.heading=text('','heading',True); top.addWidget(self.heading,0,0)
+        self.counter=text('','tileTitle'); self.counter.setAlignment(ALIGN.AlignCenter); top.addWidget(self.counter,0,1)
+        nav=QHBoxLayout(); nav.addStretch(); self.previous=action('‹ Anterior',lambda:self.move(-1),'softAction'); self.next=action('Siguiente ›',lambda:self.move(1),'primary'); nav.addWidget(self.previous); nav.addWidget(self.next); top.addLayout(nav,0,2); l.addLayout(top)
+        self.context=text('','muted',True); l.addWidget(self.context)
+        self.body=QTextBrowser(); self.body.setOpenLinks(False); self.body.setOpenExternalLinks(False); l.addWidget(self.body,1)
+        self.footer=text('','tileTitle',True); l.addWidget(self.footer)
+        back=action('Volver',self.reject); back.setObjectName('reviewBack'); back.setFixedWidth(130); back.setStyleSheet('QPushButton#reviewBack {text-align:center;}'); l.addWidget(back,0,ALIGN.AlignHCenter)
+        self.render_question()
+    def move(self,delta):
+        if 0<=self.index+delta<len(self.items): self.index+=delta; self.render_question()
+    def render_question(self):
+        n=len(self.items); self.counter.setText(f'{self.index+1 if n else 0}/{n}'); self.previous.setEnabled(self.index>0); self.next.setEnabled(self.index+1<n)
+        if not n:
+            self.heading.setText(self.category); self.context.setText(''); self.body.setPlainText('No hay preguntas en esta categoría.'); self.footer.setText(''); return
+        x=self.items[self.index]; self.heading.setText('Pregunta '+x.number)
+        extra=(' · '+x.question.reference if x.question and x.question.reference else '')+(' · Sustituye a '+x.replaces if x.replaces else '')
+        self.context.setText(x.exam+' · '+self.category+' · '+x.status+extra); self.body.setHtml(question_html(x)); self.body.verticalScrollBar().setValue(0)
+        self.footer.setText('Solución oficial: '+x.solution+'   ·   Mi respuesta: '+x.answer)
+
+
+def across_attempts(storage,pairs):
+    cache={}; items=[]
+    for a,r in pairs:
+        if a.id not in cache: cache[a.id]=saved_questions(storage,a.id) if storage else {}
+        items.append(item_for(a.config,r,a.originals,cache[a.id]))
+    return items
 
 class ReviewPage(QWidget):
     def __init__(self,window):
-        super().__init__(); self.window_ref=window; self.storage=window.storage; self.root=QVBoxLayout(self); self.root.setContentsMargins(0,0,0,0); self.root.setSpacing(14); self.selected=None; self.last_query=''; self.view='exam'; self.topic_query=''; self.expanded=set(); self.show_proposals=False
+        super().__init__(); self.window_ref=window; self.storage=window.storage; self.root=QVBoxLayout(self); self.root.setContentsMargins(0,0,0,0); self.root.setSpacing(14); self.selected=None; self.last_query=''; self.view='exam'; self.topic_query=''; self.expanded=set()
         self.build_list()
     def build_list(self):
         self.selected=None; clear(self.root); self.root.addWidget(action('‹ Volver al inicio',lambda:self.window_ref.go('home')),0,ALIGN.AlignLeft); self.root.addWidget(text('Repasar respuestas','heading'))
@@ -89,48 +102,35 @@ class ReviewPage(QWidget):
         if self.view=='topic':
             h=QHBoxLayout(); self.topic_filter=SafeComboBox()
             for name,val in [('Todas',None),('Aciertos','Acierto'),('Errores','Error'),('En blanco','En blanco')]: self.topic_filter.addItem(name,val)
-            h.addWidget(self.topic_filter); h.addWidget(action('Volver a buscar en temario',self.resync,'softAction')); self.root.addLayout(h); self.topic_filter.currentIndexChanged.connect(self.refresh_list)
+            h.addWidget(self.topic_filter); self.root.addLayout(h); self.topic_filter.currentIndexChanged.connect(self.refresh_list)
         self.items=QVBoxLayout(); self.root.addLayout(self.items); self.root.addStretch(); self.search.setText(self.last_query if self.view=='exam' else self.topic_query); self.refresh_list()
     def switch(self,view):
         if self.view=='exam': self.last_query=self.search.text()
         else: self.topic_query=self.search.text()
         self.view=view
-        if view=='topic':
-            from .topic_match_ui import synchronize
-            synchronize(self,self.storage)
         self.build_list()
-    def resync(self):
-        from .topic_match_ui import synchronize
-        synchronize(self,self.storage,force=True); self.refresh_list()
     def refresh(self):
         if self.selected is not None: self.build_list()
-        else:
-            if self.view=='topic':
-                from .topic_match_ui import synchronize
-                synchronize(self,self.storage)
-            self.refresh_list()
+        else: self.refresh_list()
     def refresh_list(self,*_):
         clear(self.items)
         try: rows=completed_attempts(self.storage.attempts())
         except Exception as e: self.items.addWidget(text('No se pudieron leer los simulacros: '+str(e),'muted',True)); return
         if self.view=='topic': self.render_topic_list(rows); return
+        self.recovery_notice(rows)
         query=self.search.text(); shown=[a for a in reversed(rows) if matches(query,a.config.name,'Corrección automática' if a.mode=='automatic' else 'Corrección manual',a.stamp.strftime('%d/%m/%Y'))]
         if not shown: self.items.addWidget(text('No hay simulacros finalizados que coincidan.' if query else 'Todavía no hay simulacros finalizados guardados.','muted',True))
         for a in shown:
             p=panel(self.items); row=QHBoxLayout(); info=QVBoxLayout(); info.addWidget(text(a.config.name,'tileTitle',True)); info.addWidget(text(('Corrección automática' if a.mode=='automatic' else 'Corrección manual')+' · Nota '+format_number(a.result.grade)+' / '+format_number(a.config.maximum),'muted',True)); info.addWidget(text(a.stamp.strftime('%d/%m/%Y · %H:%M'),'muted')); row.addLayout(info,1); row.addWidget(action('Abrir',lambda checked=False,x=a:self.open_result(x),'softAction')); p.addLayout(row)
     def open_result(self,a):
-        from .topic_match_ui import synchronize
-        synchronize(self,self.storage,a.id)
-        self.last_query=self.search.text(); self.selected=a.id; clear(self.root); self.root.addWidget(action('‹ Volver a Repasar respuestas',self.build_list),0,ALIGN.AlignLeft); self.root.addWidget(text('Repasar respuestas','heading')); self.metric_buttons=result_summary(self.root,self,a.config,a.result,a.originals,self.storage.topic_links(a.id).get(a.id,{}),saved_questions(self.storage,a.id),self.storage,a.id); self.root.addStretch()
+        self.last_query=self.search.text(); self.selected=a.id; clear(self.root); self.root.addWidget(action('‹ Volver a Repasar respuestas',self.build_list),0,ALIGN.AlignLeft); self.root.addWidget(text('Repasar respuestas','heading')); self.metric_buttons=result_summary(self.root,self,a.config,a.result,a.originals,questions=saved_questions(self.storage,a.id)); self.root.addStretch()
 
     def render_topic_list(self,attempts):
         from .topics import TopicLibrary
         from .topic_progress import review_groups
         entries=TopicLibrary(self.storage).entries(sort='number'); groups=review_groups(attempts,self.storage.topic_links()); query=self.search.text(); mode=self.topic_filter.currentData()
-        from .topic_match import missing_questionnaires
-        missing=missing_questionnaires(self.storage,attempts)
-        if missing:
-            p=panel(self.items); p.addWidget(text(f'{len(missing)} simulacro(s) sin enunciados asociados. No se pueden buscar sus preguntas solo con las letras del solucionario.','tileTitle',True)); p.addWidget(text('Si las preguntas están en el mismo documento que las soluciones, puedes recuperarlas. Si no, abre el simulacro en Mis simulacros, añade los enunciados y vuelve a guardar.','muted',True)); p.addWidget(action('Recuperar enunciados de los solucionarios',self.recover_questions,'softAction'),0,ALIGN.AlignLeft)
+        self.recovery_notice(attempts)
+        self.items.addWidget(text('La vinculación automática está desactivada. Solo se muestran asociaciones confirmadas anteriormente.','muted',True))
         entries=entries+[dict(id='',name='Sin tema vinculado',number='',category='')]
         visible=False
         for t in entries:
@@ -145,40 +145,31 @@ class ReviewPage(QWidget):
             if tid: h.addWidget(action('Renombrar',lambda checked=False,x=t:self.rename_topic(x),'softAction'))
             p.addLayout(h); p.addWidget(text(caption,'muted',True))
             if tid not in self.expanded: continue
-            proposals=not tid and self.show_proposals
-            if not tid:
-                p.addWidget(action('Ocultar propuestas' if proposals else 'Mostrar propuestas de temas',self.toggle_proposals,'softAction'),0,ALIGN.AlignLeft)
-                if proposals: p.addWidget(text('Las propuestas no cuentan en las estadísticas hasta que las confirmes.','muted',True))
-            if proposals:
-                from .topic_match import get_index
-                from PySide6.QtGui import QCursor
-                QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor)); cache={}
-                try:
-                    idx=get_index(self.storage); suggestions=[]
-                    for a,r in shown:
-                        if a.id not in cache: cache[a.id]=saved_questions(self.storage,a.id)
-                        m=idx.find(cache[a.id].get(r.number),r.solution); suggestions.append(m.candidates[0].topic_name if m.candidates else '—')
-                except Exception as e:
-                    suggestions=['No disponible']*len(shown); p.addWidget(text('No se pudo completar la búsqueda: '+str(e),'muted',True))
-                finally: QApplication.restoreOverrideCursor()
-            headers=['Simulacro','Pregunta','Resultado']+(['Tema propuesto'] if proposals else [])+['Ver respuesta']
+            headers=['Simulacro','Pregunta','Resultado','Ver respuesta']
             table=QTableWidget(len(shown),len(headers)); table.setHorizontalHeaderLabels(headers); table.verticalHeader().hide(); table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); table.setAlternatingRowColors(True); table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); table.verticalHeader().setDefaultSectionSize(40); table.setMinimumHeight(min(400,60+40*len(shown)))
             for i,(a,r) in enumerate(shown):
                 for j,v in enumerate((a.config.name,r.number,r.status)):
                     item=QTableWidgetItem(v); item.setToolTip(v)
                     if j==2 and r.status in ('Acierto','Error'): item.setForeground(QColor('#30764D' if r.status=='Acierto' else '#A13952'))
                     table.setItem(i,j,item)
-                if proposals:
-                    item=QTableWidgetItem(suggestions[i]); item.setToolTip(suggestions[i]); table.setItem(i,3,item)
-                table.setCellWidget(i,len(headers)-1,action('Ver respuesta',lambda checked=False,x=a,y=r:self.open_topic_question(x,y),'softAction'))
+                table.setCellWidget(i,len(headers)-1,action('Ver respuesta',lambda checked=False,rs=shown,start=i,t=title:self.open_topic_question(rs,start,t),'softAction'))
             p.addWidget(table)
             if not shown: p.addWidget(text('No hay preguntas de esta categoría.','muted'))
         if not visible: self.items.addWidget(text('No hay temas que coincidan.','muted'))
+    def recovery_notice(self,attempts):
+        from .questionnaire_recovery import missing_questionnaires
+        missing=missing_questionnaires(self.storage,attempts)
+        if missing:
+            p=panel(self.items); p.addWidget(text(f'{len(missing)} simulacro(s) sin enunciados asociados.','tileTitle',True)); p.addWidget(text('Puedes añadirlos desde Mis simulacros o recuperarlos si estaban en el documento de soluciones.','muted',True)); p.addWidget(action('Recuperar enunciados de los solucionarios',self.recover_questions,'softAction'),0,ALIGN.AlignLeft)
     def recover_questions(self):
-        from .topic_match_ui import recover_questions
-        recover_questions(self,self.storage); self.refresh_list()
-    def toggle_proposals(self):
-        self.show_proposals=not self.show_proposals; self.refresh_list()
+        from .questionnaire_recovery import recover_combined_questionnaires
+        if QMessageBox.question(self,'Recuperar enunciados','Solo se asociarán si la numeración y todas las soluciones coinciden exactamente. No se cambiarán las notas. ¿Continuar?')!=QMessageBox.StandardButton.Yes: return
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try: recovered,skipped=recover_combined_questionnaires(self.storage)
+        finally: QApplication.restoreOverrideCursor()
+        message=f'{len(recovered)} simulacro(s) con enunciados recuperados.'
+        if skipped: message+='\n\nNo recuperados (añade los enunciados manualmente):\n'+'\n'.join(name+': '+reason for name,reason in skipped[:10])
+        QMessageBox.information(self,'Recuperación de enunciados',message); self.refresh_list()
     def toggle_topic(self,tid):
         if tid in self.expanded: self.expanded.remove(tid)
         else: self.expanded.add(tid)
@@ -189,10 +180,8 @@ class ReviewPage(QWidget):
         if ok:
             try: TopicLibrary(self.storage).edit(t['id'],name,t['number'],t['category']); self.refresh_list()
             except ValueError as e: QMessageBox.warning(self,'No se pudo renombrar',str(e))
-    def open_topic_question(self,a,r):
-        from .topic_match_ui import consult
-        consult(self,self.storage,saved_questions(self.storage,a.id).get(r.number),r.solution,answer_text(a.config,r,a.originals),a.id,r.number)
-        self.refresh_list()
+    def open_topic_question(self,rows,start,title):
+        QuestionReview(self,items=across_attempts(self.storage,rows),start=start,title=title).exec()
 
 class TrendChart(QWidget):
     def __init__(self,points,scale=10):
@@ -241,8 +230,6 @@ class ProgressPage(QWidget):
         try:
             attempts=filter_attempts(completed_attempts(self.storage.attempts()),self.period.currentData(),self.mode.currentData(),'' if by_topic else self.search.text())
             if by_topic:
-                from .topic_match_ui import synchronize
-                synchronize(self,self.storage)
                 self.render_topics(attempts); return
         except Exception as e: self.body.addWidget(text('No se pudieron consultar los datos: '+str(e),'muted',True)); return
         s=summarize(attempts); grid=QGridLayout(); self.body.addLayout(grid)
@@ -250,7 +237,7 @@ class ProgressPage(QWidget):
             f=QFrame(); f.setObjectName('manualMetric'); v=QVBoxLayout(f); v.addWidget(text(value,'neutral')); v.addWidget(text(name,'muted',True)); grid.addWidget(f,i//3,i%3)
         p=panel(self.body); p.addWidget(text('Evolución de tus calificaciones','tileTitle')); p.addWidget(TrendChart(trend(attempts,self.group.currentData()))); p.addWidget(text('Notas sobre 10 · fecha del último guardado · evolución: última nota menos primera.','muted',True))
         p=panel(self.body); p.addWidget(text('Distribución de respuestas evaluables','tileTitle')); h=QHBoxLayout(); h.addWidget(Distribution(s['counts'])); legend=QVBoxLayout(); total=sum(s['counts'])
-        for name,n,role in zip(('Aciertos','Errores','En blanco'),s['counts'],('correct','wrong','neutral')): legend.addWidget(text(f'{name} · {n} · '+(f'{100*n/total:.1f}%'.replace('.',',') if total else '—'),'muted',True))
+        for name,n,role,status in zip(('Aciertos','Errores','En blanco'),s['counts'],('correct','wrong','neutral'),('Acierto','Error','En blanco')): legend.addWidget(MetricButton(name+' · '+(f'{100*n/total:.1f}%'.replace('.',',') if total else '—'),n,role,lambda checked=False,t=status:QuestionReview(self,items=across_attempts(self.storage,[(a,r) for a in attempts for r in a.result.rows if r.status==t]),title={'Acierto':'Aciertos','Error':'Errores','En blanco':'En blanco'}[t]).exec()))
         h.addLayout(legend,1); p.addLayout(h)
         p=panel(self.body); p.addWidget(text('Comparativa de simulacros','tileTitle')); table=QTableWidget(len(attempts),7); table.setHorizontalHeaderLabels(['Fecha','Simulacro','Nota / 10','Aciertos','Errores','Blancos','Consultar']); table.verticalHeader().hide(); table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); table.setAlternatingRowColors(True); table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); table.horizontalHeader().setSectionResizeMode(1,QHeaderView.ResizeMode.Stretch); table.setMinimumHeight(180); table.setMaximumHeight(420)
         for i,a in enumerate(reversed(attempts)):
@@ -261,51 +248,21 @@ class ProgressPage(QWidget):
         if not attempts: p.addWidget(text('Todavía no hay simulacros finalizados para este filtro.','muted',True))
 
     def open_attempt(self,a):
-        from .topic_match_ui import synchronize
-        synchronize(self,self.storage,a.id)
         dlg=QDialog(self); dlg.setWindowTitle('Repasar respuestas'); dlg.resize(820,440); l=QVBoxLayout(dlg); l.addWidget(action('‹ Volver',dlg.reject),0,ALIGN.AlignLeft)
-        result_summary(l,dlg,a.config,a.result,a.originals,self.storage.topic_links(a.id).get(a.id,{}),saved_questions(self.storage,a.id),self.storage,a.id); l.addStretch(); dlg.exec()
-
-    def resync_topics(self):
-        from .topic_match_ui import synchronize
-        synchronize(self,self.storage,force=True); self.refresh()
+        result_summary(l,dlg,a.config,a.result,a.originals,questions=saved_questions(self.storage,a.id)); l.addStretch(); dlg.exec()
 
     def render_topics(self,attempts):
         linked=topic_responses(attempts,self.storage.topic_links()); total=sum(a.result.effective for a in attempts)
         from .topics import TopicLibrary
         entries={t['id']:t for t in TopicLibrary(self.storage).entries()}
         groups=[rows for rows in group_topics(linked) if matches(self.topic_search.text(),rows[-1].topic_name,'Tema '+entries.get(rows[-1].topic_id,{}).get('number',''))]
-        p=panel(self.body); p.addWidget(text('Progreso por tema','tileTitle')); p.addWidget(action('Volver a buscar en temario',self.resync_topics,'softAction'),0,ALIGN.AlignLeft); p.addWidget(text(f'{len(linked)} de {total} respuestas evaluables vinculadas · {total-len(linked)} sin tema','muted',True))
+        p=panel(self.body); p.addWidget(text('Progreso por tema','tileTitle')); p.addWidget(text('Vinculación automática desactivada. Solo se incluyen asociaciones confirmadas anteriormente.','muted',True)); p.addWidget(text(f'{len(linked)} de {total} respuestas evaluables vinculadas · {total-len(linked)} sin tema','muted',True))
         if not linked:
-            p.addWidget(text('Todavía no hay preguntas vinculadas a temas. Importa los enunciados y los temas, guarda el simulacro y revisa las propuestas en Repasar respuestas → Por temas → Sin tema vinculado.','muted',True)); return
+            p.addWidget(text('Todavía no hay preguntas vinculadas a temas. Puedes seguir consultando todos los resultados por simulacro.','muted',True)); return
         if not groups:
             p.addWidget(text('No hay temas que coincidan con la búsqueda.','muted')); return
         for rows in groups:
             counts=topic_counts(rows); card=panel(p); h=QHBoxLayout(); details=QVBoxLayout(); details.addWidget(text(rows[-1].topic_name,'tileTitle',True)); details.addWidget(text(f'{len(set(r.attempt.id for r in rows))} simulacros · {len(rows)} preguntas · {counts[0]} aciertos · {counts[1]} errores · {counts[2]} blancos','muted',True)); h.addLayout(details,1); h.addWidget(text(format_number(topic_accuracy(rows))+' %','neutral')); h.addWidget(action('Ver progreso',lambda checked=False,r=rows:TopicDetail(self,r).exec(),'softAction')); card.addLayout(h)
-
-
-def topic_reference_button(parent,link,storage=None,aid=None,q=None,row=None,config=None,originals=None):
-    b=QPushButton('Ver en temario'); b.setStyleSheet('text-align:center; padding:5px;')
-    if storage is not None and row is not None:
-        b.setText(link['topic_name'] if link else 'Ver en temario'); b.setToolTip('Consultar coincidencias y referencias del temario')
-        b.setEnabled(bool(q or link));
-        def open_ref():
-            from .topic_match_ui import consult
-            latest=storage.topic_links(aid).get(aid,{}).get(row.number) if aid is not None else link
-            consult(parent,storage,q,row.solution,answer_text(config,row,originals or {}),aid,row.number,latest)
-            if aid is not None:
-                current=storage.topic_links(aid).get(aid,{}).get(row.number); b.setText(current['topic_name'] if current else 'Ver en temario')
-        b.clicked.connect(open_ref); return b
-    if not link:
-        b.setEnabled(False); b.setToolTip('Pendiente de vincular con los enunciados y el temario')
-    else:
-        b.setText(link['topic_name']); b.setToolTip('Consultar el tema vinculado'); b.clicked.connect(lambda checked=False:show_topic_reference(parent,link))
-    return b
-
-
-def show_topic_reference(parent,link):
-    dlg=QDialog(parent); dlg.setWindowTitle('Tema vinculado'); dlg.resize(500,220); l=QVBoxLayout(dlg)
-    l.addWidget(text(link['topic_name'],'heading',True)); l.addWidget(text(link.get('reference') or 'Referencia documental pendiente.','muted',True)); l.addStretch(); l.addWidget(action('‹ Volver',dlg.reject),0,ALIGN.AlignLeft); dlg.exec()
 
 
 class TopicDetail(QDialog):
@@ -319,16 +276,14 @@ class TopicDetail(QDialog):
         counts=topic_counts(rows); l.addWidget(text(f'{counts[0]} aciertos · {counts[1]} errores · {counts[2]} en blanco','tileTitle',True)); l.addWidget(text('Evolución del porcentaje de aciertos por simulacro','muted')); l.addWidget(TrendChart(topic_trend(rows),100)); filters=QHBoxLayout(); self.metric=SafeComboBox()
         for label,status in [('Todas las respuestas',None),('Aciertos','Acierto'),('Errores','Error'),('En blanco','En blanco')]: self.metric.addItem(label,status)
         filters.addWidget(self.metric,1); self.search=search('Buscar simulacro…',self.fill); filters.addWidget(self.search,2); l.addLayout(filters)
-        self.table=QTableWidget(0,7); self.table.setHorizontalHeaderLabels(['Simulacro','Fecha','Pregunta','Solución','Mi respuesta','Resultado','Ver en temario']); self.table.verticalHeader().hide(); self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); self.table.setAlternatingRowColors(True); self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); self.table.verticalHeader().setDefaultSectionSize(40); l.addWidget(self.table,1); self.metric.currentIndexChanged.connect(self.fill); self.fill()
+        self.table=QTableWidget(0,7); self.table.setHorizontalHeaderLabels(['Simulacro','Fecha','Pregunta','Solución','Mi respuesta','Resultado','Ver respuesta']); self.table.verticalHeader().hide(); self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); self.table.setAlternatingRowColors(True); self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); self.table.verticalHeader().setDefaultSectionSize(40); l.addWidget(self.table,1); self.metric.currentIndexChanged.connect(self.fill); self.fill()
     def fill(self,*_):
         if not hasattr(self,'table'): return
         rows=[r for r in self.rows if (not self.metric.currentData() or r.row.status==self.metric.currentData()) and matches(self.search.text(),r.attempt.config.name)]
         self.table.setRowCount(0); self.table.setRowCount(len(rows))
-        storage=getattr(self.parent(),'storage',None); all_links=storage.topic_links() if storage else {}; q_cache={}
+        storage=getattr(self.parent(),'storage',None)
         for i,r in enumerate(rows):
             a=r.attempt; q=r.row
             for j,value in enumerate((a.config.name,a.stamp.strftime('%d/%m/%Y'),q.number,q.solution,answer_text(a.config,q,a.originals),q.status+(f' · sustituye a {q.replaces}' if q.replaces else ''))):
                 item=QTableWidgetItem(value); item.setToolTip(value); self.table.setItem(i,j,item)
-            if storage and a.id not in q_cache: q_cache[a.id]=saved_questions(storage,a.id)
-            link=all_links.get(a.id,{}).get(q.number) if storage else {'topic_name':r.topic_name,'reference':r.reference}
-            self.table.setCellWidget(i,6,topic_reference_button(self,link,storage,a.id,q_cache.get(a.id,{}).get(q.number),q,a.config,a.originals))
+            self.table.setCellWidget(i,6,action('Ver respuesta',lambda checked=False,rs=rows,start=i:QuestionReview(self,items=across_attempts(storage,[(x.attempt,x.row) for x in rs]),start=start,title='Progreso por tema').exec(),'softAction'))

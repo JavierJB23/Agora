@@ -320,9 +320,8 @@ class Storage:
             for aid,q,tid,name,ref,source,raw,method,answer in db.execute(query,args):
                 payload=json.loads(raw)
                 if json.loads(source)!=source_identity(payload): continue
-                if method.startswith('auto'):
-                    i=payload['config']['questions']+int(q[1:])-1 if q.startswith('R') else int(q)-1
-                    if i>=len(payload.get('key',[])) or payload['key'][i]!=answer: continue
+                # Automatic links are suspended, not erased, for a future revision.
+                if method != 'manual': continue
                 out.setdefault(aid,{})[q]={'topic_id':tid,'topic_name':name,'reference':ref,'method':method,'answer':answer}
         return out
 
