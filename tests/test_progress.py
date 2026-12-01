@@ -65,7 +65,9 @@ class ProgressUITests(unittest.TestCase):
             with patch.object(QuestionReview,'exec',return_value=0) as run: review.metric_buttons['correct'].click(); run.assert_called_once()
             self.assertEqual(storage.load_attempt(aid),before)
             w.go('progress'); self.app.processEvents(); w.progress_page.refresh(); self.app.processEvents(); w.close(); w.deleteLater(); self.app.processEvents()
-    def test_question_view_columns_and_filters(self):
+    def test_question_view_navigation_and_filters(self):
         from agora.progress_ui import QuestionReview
         from PySide6.QtWidgets import QWidget
-        c=ExamConfig(questions=3,reserves=1); r=evaluate(c,'ABCA','AX-A'); parent=QWidget(); dlg=QuestionReview(parent,c,r,{'1':'B'},'correct'); self.assertEqual(dlg.table.rowCount(),2); self.assertEqual(dlg.table.horizontalHeaderItem(4).text(),'Ver en temario'); self.assertFalse(dlg.table.cellWidget(0,4).isEnabled()); self.assertEqual(dlg.table.item(1,0).text(),'R1'); dlg.close(); parent.close()
+        c=ExamConfig(questions=3,reserves=1); r=evaluate(c,'ABCA','AX-A'); parent=QWidget(); dlg=QuestionReview(parent,c,r,{'1':'B'},'correct')
+        self.assertEqual(dlg.counter.text(),'1/2'); self.assertEqual(dlg.heading.text(),'Pregunta 1'); self.assertFalse(dlg.previous.isEnabled()); self.assertTrue(dlg.next.isEnabled())
+        dlg.next.click(); self.assertEqual(dlg.counter.text(),'2/2'); self.assertEqual(dlg.heading.text(),'Pregunta R1'); self.assertFalse(dlg.next.isEnabled()); self.assertIn('Sustituye a 2',dlg.context.text()); dlg.previous.click(); self.assertEqual(dlg.counter.text(),'1/2'); dlg.close(); parent.close()
