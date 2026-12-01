@@ -127,6 +127,10 @@ class ReviewPage(QWidget):
         from .topics import TopicLibrary
         from .topic_progress import review_groups
         entries=TopicLibrary(self.storage).entries(sort='number'); groups=review_groups(attempts,self.storage.topic_links()); query=self.search.text(); mode=self.topic_filter.currentData()
+        from .topic_match import missing_questionnaires
+        missing=missing_questionnaires(self.storage,attempts)
+        if missing:
+            p=panel(self.items); p.addWidget(text(f'{len(missing)} simulacro(s) sin enunciados asociados. No se pueden buscar sus preguntas solo con las letras del solucionario.','tileTitle',True)); p.addWidget(text('Si las preguntas están en el mismo documento que las soluciones, puedes recuperarlas. Si no, abre el simulacro en Mis simulacros, añade los enunciados y vuelve a guardar.','muted',True)); p.addWidget(action('Recuperar enunciados de los solucionarios',self.recover_questions,'softAction'),0,ALIGN.AlignLeft)
         entries=entries+[dict(id='',name='Sin tema vinculado',number='',category='')]
         visible=False
         for t in entries:
@@ -137,7 +141,7 @@ class ReviewPage(QWidget):
             visible=True; p=panel(self.items); h=QHBoxLayout()
             counts=[sum(r.status==status for a,r in rows) for status in ('Acierto','Error','En blanco')]
             caption=f'{len(rows)} preguntas · {len({a.id for a,r in rows})} simulacros · {counts[0]} aciertos · {counts[1]} errores · {counts[2]} blancos'
-            b=action(('⌄  ' if tid in self.expanded else '›  ')+title,lambda checked=False,k=tid:self.toggle_topic(k),'softAction'); h.addWidget(b,1)
+            b=action(('⌄  ' if tid in self.expanded else '›  ')+title,lambda checked=False,k=tid:self.toggle_topic(k),'softAction'); b.setStyleSheet('text-align:left;padding:12px 16px;font-weight:600;'); h.addWidget(b,1)
             if tid: h.addWidget(action('Renombrar',lambda checked=False,x=t:self.rename_topic(x),'softAction'))
             p.addLayout(h); p.addWidget(text(caption,'muted',True))
             if tid not in self.expanded: continue
@@ -154,6 +158,8 @@ class ReviewPage(QWidget):
                     for a,r in shown:
                         if a.id not in cache: cache[a.id]=saved_questions(self.storage,a.id)
                         m=idx.find(cache[a.id].get(r.number),r.solution); suggestions.append(m.candidates[0].topic_name if m.candidates else '—')
+                except Exception as e:
+                    suggestions=['No disponible']*len(shown); p.addWidget(text('No se pudo completar la búsqueda: '+str(e),'muted',True))
                 finally: QApplication.restoreOverrideCursor()
             headers=['Simulacro','Pregunta','Resultado']+(['Tema propuesto'] if proposals else [])+['Ver respuesta']
             table=QTableWidget(len(shown),len(headers)); table.setHorizontalHeaderLabels(headers); table.verticalHeader().hide(); table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); table.setAlternatingRowColors(True); table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); table.verticalHeader().setDefaultSectionSize(40); table.setMinimumHeight(min(400,60+40*len(shown)))
@@ -168,6 +174,9 @@ class ReviewPage(QWidget):
             p.addWidget(table)
             if not shown: p.addWidget(text('No hay preguntas de esta categoría.','muted'))
         if not visible: self.items.addWidget(text('No hay temas que coincidan.','muted'))
+    def recover_questions(self):
+        from .topic_match_ui import recover_questions
+        recover_questions(self,self.storage); self.refresh_list()
     def toggle_proposals(self):
         self.show_proposals=not self.show_proposals; self.refresh_list()
     def toggle_topic(self,tid):
