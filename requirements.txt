@@ -7,3 +7,6 @@ Pillow==12.3.0
 pypdfium2==5.8.0
 
 reportlab==4.4.9
+
+onnxruntime==1.23.2
+tokenizers==0.22.1

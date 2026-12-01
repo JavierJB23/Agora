@@ -1,75 +1,4 @@
-# BLOCK 08B FIX01 (v0.8.2)
-
-Suite completa: 233 pruebas descubiertas, 183 superadas, 50 omitidas por falta de PySide6, 0 errores. Tesseract local 5.5.0. Pruebas específicas de enunciados: 13 superadas, 3 Qt pendientes (incluyen selección directa y editor de alternativas). Cinco PDF privados: 645 identificadores, sin cambios de numeración; S19 38 conserva A/A/B y propone A/B/C solo por acción del usuario. Verificar selección desplegable, sugerencias y Enter, cancelación de reemplazo, recuperación de instantáneas RC1, corrección manual y guardado, persistencia de nota y respuestas. Windows pendiente. No incluir material privado.
-
----
-
-# BLOCK 06D — FIX01 (v0.6.22)
-
-- Mis modelos: tres secciones plegadas; abrir/cerrar por cabecera y Ocultar, animación fluida, todas independientes. Importar desde PC y QR; guardar, consultar, renombrar y eliminar; no debe aparecer MainWindow object is not callable.
-- Rosa PDF: probar 120+0, 120+9 y una configuración distinta, detectar 120+9 / 3 opciones. Guardar y reabrir. Probar imágenes de ambas páginas en orden invertido, tabla global y Ordenar páginas; las reservas deben identificarse por R. Probar modelo mixto, cancelar orden, no volver a marcar las esquinas. Comprobar que la tabla no corta encabezados.
-- Conservar correctores, simulacros y modelos anteriores; no se integra lectura de exámenes por modelo aprendido hasta 06E.
-- Pruebas locales: 10/10 específicas, además PDF rosa real con 3 configuraciones de entrada y guardado, PNG separados invertidos y guardado. Windows/Qt pendiente.
-
----
-
-# BLOCK 06D — RC1
-
-Importar PDF rosa en blanco 120+9/3 opciones desde PC y QR; revisar la vista previa de ambas páginas, verificar numeración y guardar. Importar modelo de cuadrados, probar modelo con reservas en la misma página, comprobar duplicados, consulta, renombrado, descarga, eliminación y reapertura. Importar desde corrector y comprobar que no cambia el simulacro. Probar QR persistente desde Mis modelos, cancelar importación, comprobar generador y corrector anterior. La detección automática de modelos durante la corrección pertenece al 06E.
-
----
-
-06C FIX01 (v0.6.20): eliminar una hoja ordinaria/reserva, cancelar borrado, conservar las otras imágenes y revisiones, guardar y reabrir, reimportar por QR aún conectado. Probar hojas mixtas y múltiples. Verificar tarjetas 2x2 con miniaturas, color real/nombre, consulta sin flechas, PDF con observaciones vacías y logo original. No se cambia el lector ni el flujo QR. Pruebas gráficas requieren Windows.
-
-Resultado 06C RC1 local: 113 pruebas correctas, 33 omitidas (Qt no disponible), 0 fallos. 5 pruebas del generador y 5 de MobileSession incluidas. JavaScript: 3 estados simulados correctos. QR impreso decodificado en ambas páginas.
-
-06C RC1 (v0.6.19):
-- Compilar manual, comprobar EXE y conservación de datos.
-- Mi temario tiene tres botones centrados; Mis modelos abre pantalla independiente.
-- Consultar los cuatro diseños; exportar e imprimir, comprobar numeración y reservas.
-- Crear 120+9 A–C, 50+5 A–D, 500+100 A–E, horizontal, notas, distintas formas y colores. Vista previa debe coincidir con PDF. No solapar ni recortar casillas; paginar.
-- Guardar modelo personalizado, editar, renombrar y eliminar; reabrir Ágora y verificar persistencia; originales no modificables.
-- QR: recepción automática, nuevas tandas, destino cambiante, avisos de sustitución. Al desconectar oculta reloj y botones, muestra Móvil desconectado. Tras 15 min muestra Tiempo agotado. Comprobar pérdida de Wi-Fi y error de transferencia.
-- Regresión del corrector y reservas. El lector específico de QR de modelos y aprendizaje de hojas externas todavía NO está implementado; no confundir QR de identificación impreso con QR de transferencia.
-- Pruebas no gráficas nuevas del generador y servidor QR; prueba GUI de editor y smoke EXE ampliados. Qt no disponible en entorno local, compilación e impresión Windows y Safari requieren validación.
-
-06B FIX01 (v0.6.18):
-- Iniciar QR desde Respuestas, enviar una foto; el PC comienza lectura sin pulsar Importar archivos.
-- Dejar Safari abierto; enviar reservas desde la misma sesión. El original no se pierde y no hay aviso de sustitución si no se solapa.
-- Enviar otra hoja para las mismas preguntas: cancelar la confirmación conserva imagen, respuestas y resultado anterior; confirmar sustituye la lectura.
-- Guardar simulacro, salir y abrir Mis plantillas: comprobar destino actualizado en móvil; enviar PDF sin escanear de nuevo y seguir revisión/nombre de plantilla habitual.
-- Abrir Soluciones en otro simulacro; primer archivo no pide sustitución; con solucionario existente sí. Cancelar no altera la clave.
-- En Inicio no se admite envío; cambiar de destino mientras se envía no reasigna archivos. Comprobar cuenta atrás, caducidad a 15 min desde creación y Desconectar móvil.
-- Verificar OCR sin resumen visible, conserva avisos de numeración y lectura original; repetir PC, QR y reservas.
-- Compilar manualmente con el workflow del RC1; confirmar nombre v0.6.18 BLOCK06B FIX01 y que se conservan los datos.
-
-06B RC1: comprobar compilación manual con windows.yml actualizado; EXE v0.6.17 BLOCK 06B; OCR en hojas conocidas y numeración real, reservas, casos de OCR no concluyente, archivo y recuperación. QR: enviar hoja ordinaria desde el móvil, seleccionar otras fotos en la misma página web, enviar segunda tanda sin escanear, comprobar contador, Importar archivos (N), conservación de todas las hojas; comprobar cancelación y caducidad. No se requiere instalar Python ni OCR en PC.
-
-FIX16 — Reservas reales R1–R9 con 0 y 9 configuradas; archivo y recuperación OK. Prueba sintética ReserveImportRegression OK; 59 pruebas no gráficas de importación, puntuación, biblioteca, almacenamiento y QR OK. GUI y compilación pendientes. Verificar barra durante lectura PC/QR, reserva sin clave consultable sin puntuar, reserva con clave puntúa solo si sustituye una anulada.
-
-FIX11 — 79 pruebas no gráficas superadas (102 ejecutadas, 23 GUI omitidas); tras el último cambio de recorte, 2 pruebas guiadas superadas, incluida 1 nueva. 80 pruebas no gráficas cubiertas; 25 GUI pendientes. Sintaxis Python correcta.
-
-FIX10 — Comprobación local de sintaxis de todos los archivos Python: OK. Ejecución aislada del prefijo de choose_numbering (incluida la línea del fallo y dibujo de contornos) con square_sheet: OK; numeración 1, 11. SquarePreviewTests: 3/3 OK. PySide6 no disponible localmente; prueba GUI completa y EXE pendientes en GitHub.
-
-FIX09 — 75 pruebas no gráficas OK (ejecutadas por grupos); 23 GUI omitidas por falta de PySide6.
-Pruebas nuevas: restauración de numeración (GUI pendiente), vista original sin giro, recorte horizontal, geometría de respaldo reproyectada, archivos antiguos sin quad. TEST 10 foto de referencia: 103 letras, 8 blancos, 1 duda (92); no se incluyen fuentes privadas.
-
-test_four_columns_of_squares_not_mistaken_for_circles (test_omr.OutlineAlignmentTests.test_four_columns_of_squares_not_mistaken_for_circles) ... ok
-test_fourth_column_shift_and_different_pitch (test_omr.OutlineAlignmentTests.test_fourth_column_shift_and_different_pitch)
-Four complete columns, but the last is displaced and the page is curved. ... ok
-test_missing_column_is_not_a_valid_main_sheet (test_omr.OutlineAlignmentTests.test_missing_column_is_not_a_valid_main_sheet) ... ok
-test_independent_columns_with_curvature (test_omr.CurvedCircleTests.test_independent_columns_with_curvature) ... ok
-test_guided_block_rectangles_and_archive (test_omr.FlexibleTests.test_guided_block_rectangles_and_archive) ... ok
-test_many_pdf_pages (test_omr.FlexibleTests.test_many_pdf_pages) ... ok
-test_square_detection_and_same_page_reserves (test_omr.FlexibleTests.test_square_detection_and_same_page_reserves) ... ok
-test_archive_without_row_geometry_remains_readable (test_omr.SquarePreviewTests.test_archive_without_row_geometry_remains_readable) ... ok
-test_fallback_keeps_photo_and_maps_row_coordinates (test_omr.SquarePreviewTests.test_fallback_keeps_photo_and_maps_row_coordinates) ... ok
-test_unrotated_canvas_and_horizontal_crops (test_omr.SquarePreviewTests.test_unrotated_canvas_and_horizontal_crops) ... ok
-
-----------------------------------------------------------------------
-Ran 10 tests in 17.970s
-
-OK
+v0.8.5 FIX02: historical regression with semantic disabled; 255 tests, 204 passed, 51 skipped (Qt), no failures. Final targeted semantic tests: 7/7 simulated encoder tests passed (includes one added after regression start). Real model unavailable locally, CI smoke mandatory.
 
 test_columns_with_reserves (test_answer_import.ImportTests.test_columns_with_reserves) ... ok
 test_compact (test_answer_import.ImportTests.test_compact) ... ok
@@ -80,262 +9,17 @@ ok
 test_missing_and_duplicate_and_prose (test_answer_import.ImportTests.test_missing_and_duplicate_and_prose) ... ok
 test_questionnaire (test_answer_import.ImportTests.test_questionnaire) ... ok
 test_reserves (test_answer_import.ImportTests.test_reserves) ... ok
-test_all_correct (test_grading.GradingTests.test_all_correct) ... ok
-test_blank (test_grading.GradingTests.test_blank) ... ok
-test_five_options_custom_scoring (test_grading.GradingTests.test_five_options_custom_scoring) ... ok
-test_insufficient_reserves (test_grading.GradingTests.test_insufficient_reserves) ... ok
-test_invalid_config (test_grading.GradingTests.test_invalid_config) ... ok
-test_invalid_entries (test_grading.GradingTests.test_invalid_entries) ... ok
-test_large_exam (test_grading.GradingTests.test_large_exam) ... ok
-test_mixed (test_grading.GradingTests.test_mixed) ... ok
-test_negative_and_floor (test_grading.GradingTests.test_negative_and_floor) ... ok
-test_no_evaluable (test_grading.GradingTests.test_no_evaluable) ... ok
-test_precision_and_rounding (test_grading.GradingTests.test_precision_and_rounding) ... ok
-test_real_size_example (test_grading.GradingTests.test_real_size_example) ... ok
-test_replacement_order (test_grading.GradingTests.test_replacement_order) ... ok
-test_unused_reserves (test_grading.GradingTests.test_unused_reserves) ... ok
-test_zero_penalty (test_grading.GradingTests.test_zero_penalty) ... ok
-test_missing_reserves_warning (test_grading.OptionalReservesTests.test_missing_reserves_warning) ... ok
-test_batch_library_limit (test_library.LibraryTests.test_batch_library_limit) ... ok
-test_delete_clears_only_linked_drafts (test_library.LibraryTests.test_delete_clears_only_linked_drafts) ... ok
-test_deleted_template_original_preserved_not_relisted (test_library.LibraryTests.test_deleted_template_original_preserved_not_relisted) ... ok
-test_duplicate_pattern_and_overwrite (test_library.LibraryTests.test_duplicate_pattern_and_overwrite) ... ok
-test_import_does_not_register_and_cascade_is_explicit (test_library.LibraryTests.test_import_does_not_register_and_cascade_is_explicit) ... ok
-test_linked_and_legacy_entries (test_library.LibraryTests.test_linked_and_legacy_entries) ... ok
-test_migration_does_not_delete_attempts_with_recycled_old_ids (test_library.LibraryTests.test_migration_does_not_delete_attempts_with_recycled_old_ids) ... ok
-test_migration_keeps_unknown_dates (test_library.LibraryTests.test_migration_keeps_unknown_dates) ... invalid pdf header: b'old'
-EOF marker not found
-EOF marker not found
-ok
-test_delete_attempt_preserves_unrelated_draft_and_templates (test_storage.ManualStorageTests.test_delete_attempt_preserves_unrelated_draft_and_templates) ... ok
-test_delete_attempt_removes_linked_recovery (test_storage.ManualStorageTests.test_delete_attempt_removes_linked_recovery) ... ok
-test_draft_roundtrip (test_storage.ManualStorageTests.test_draft_roundtrip) ... ok
-test_optical_draft_replacement_does_not_change_saved (test_storage.ManualStorageTests.test_optical_draft_replacement_does_not_change_saved) ... ok
-test_optical_snapshots_exact_and_shared (test_storage.ManualStorageTests.test_optical_snapshots_exact_and_shared) ... ok
-test_saved_attempts_are_independent_of_recovery (test_storage.ManualStorageTests.test_saved_attempts_are_independent_of_recovery) ... ok
-test_separate_automatic_draft_and_history (test_storage.ManualStorageTests.test_separate_automatic_draft_and_history) ... ok
-test_solution_original_archive_independent (test_storage.ManualStorageTests.test_solution_original_archive_independent) ... ok
-test_templates_independent (test_storage.ManualStorageTests.test_templates_independent) ... ok
-test_upgrade_from_block01 (test_storage.ManualStorageTests.test_upgrade_from_block01) ... ok
-test_upgrade_from_schema2_preserves_data (test_storage.ManualStorageTests.test_upgrade_from_schema2_preserves_data) ... ok
-test_upgrade_from_schema4_keeps_legacy_attempt (test_storage.ManualStorageTests.test_upgrade_from_schema4_keeps_legacy_attempt) ... ok
-test_upgrade_from_schema5_preserves_documents_and_attempts (test_storage.ManualStorageTests.test_upgrade_from_schema5_preserves_documents_and_attempts) ... ok
-test_future_db_not_downgraded (test_storage.StorageTests.test_future_db_not_downgraded) ... ok
-test_initialization (test_storage.StorageTests.test_initialization) ... ok
-test_module_registry (test_storage.StorageTests.test_module_registry) ... ok
-test_persistence (test_storage.StorageTests.test_persistence) ... ok
-test_reject_unknown (test_storage.StorageTests.test_reject_unknown) ... ok
-test_batch_two_images_atomic (test_transfer.TransferTests.test_batch_two_images_atomic) ... ok
-test_limit_and_browser_agree (test_transfer.TransferTests.test_limit_and_browser_agree) ... ok
-test_transfer_above_previous_limit (test_transfer.TransferTests.test_transfer_above_previous_limit) ... ok
-test_upload_once_and_token (test_transfer.TransferTests.test_upload_once_and_token) ... ok
-test_automatic_workflow_history_and_excluded_cells (test_ui.UITests.test_automatic_workflow_history_and_excluded_cells) ... skipped 'PySide6 no disponible'
-test_clear_template_and_pending_number (test_ui.UITests.test_clear_template_and_pending_number) ... skipped 'PySide6 no disponible'
-test_config_counts_mismatch_requires_confirmation (test_ui.UITests.test_config_counts_mismatch_requires_confirmation) ... skipped 'PySide6 no disponible'
-test_config_structure_and_import (test_ui.UITests.test_config_structure_and_import) ... skipped 'PySide6 no disponible'
-test_direct_steps_and_current_result (test_ui.UITests.test_direct_steps_and_current_result) ... skipped 'PySide6 no disponible'
-test_exit_and_reentry_dialogs (test_ui.UITests.test_exit_and_reentry_dialogs) ... skipped 'PySide6 no disponible'
-test_history_delete_confirmation_and_active_draft (test_ui.UITests.test_history_delete_confirmation_and_active_draft) ... skipped 'PySide6 no disponible'
-test_import_source_tiles_and_mobile_page (test_ui.UITests.test_import_source_tiles_and_mobile_page) ... skipped 'PySide6 no disponible'
-test_large_tile_content_centered (test_ui.UITests.test_large_tile_content_centered) ... skipped 'PySide6 no disponible'
-test_library_documents_and_fresh_entry_from_history (test_ui.UITests.test_library_documents_and_fresh_entry_from_history) ... skipped 'PySide6 no disponible'
-test_library_root_and_deletion_confirmation (test_ui.UITests.test_library_root_and_deletion_confirmation) ... skipped 'PySide6 no disponible'
-test_manual_keyboard (test_ui.UITests.test_manual_keyboard) ... skipped 'PySide6 no disponible'
-test_manual_workflow_and_reopen (test_ui.UITests.test_manual_workflow_and_reopen) ... skipped 'PySide6 no disponible'
-test_missing_reserves_and_invalid_printed_option (test_ui.UITests.test_missing_reserves_and_invalid_printed_option) ... skipped 'PySide6 no disponible'
-test_navigation_and_settings (test_ui.UITests.test_navigation_and_settings) ... skipped 'PySide6 no disponible'
-test_optical_reopen_images_and_review (test_ui.UITests.test_optical_reopen_images_and_review) ... skipped 'PySide6 no disponible'
-test_restore_numbering_without_reimport (test_ui.UITests.test_restore_numbering_without_reimport) ... skipped 'PySide6 no disponible'
-test_same_template_consult_does_not_change_name_or_answers (test_ui.UITests.test_same_template_consult_does_not_change_name_or_answers) ... skipped 'PySide6 no disponible'
-test_saved_progress_and_reopen (test_ui.UITests.test_saved_progress_and_reopen) ... skipped 'PySide6 no disponible'
-test_shared_library_from_both_directions (test_ui.UITests.test_shared_library_from_both_directions) ... skipped 'PySide6 no disponible'
-test_template_auto_load_cancel_preserves_active (test_ui.UITests.test_template_auto_load_cancel_preserves_active) ... skipped 'PySide6 no disponible'
-test_view_template_without_replacing_draft (test_ui.UITests.test_view_template_without_replacing_draft) ... skipped 'PySide6 no disponible'
-test_wheel_does_not_change_form_controls (test_ui.UITests.test_wheel_does_not_change_form_controls) ... skipped 'PySide6 no disponible'
-
-----------------------------------------------------------------------
-Ran 76 tests in 3.805s
-
-OK (skipped=23)
-
-test_black_not_guessed (test_omr.OpticalTests.test_black_not_guessed) ... ok
-test_blue_red_and_blank (test_omr.OpticalTests.test_blue_red_and_blank) ... ok
-test_decode_and_alignment (test_omr.OpticalTests.test_decode_and_alignment) ... ok
-test_double (test_omr.OpticalTests.test_double) ... ok
-test_identify_reversed_and_shifted_reserve (test_omr.OpticalTests.test_identify_reversed_and_shifted_reserve) ... ok
-test_layout (test_omr.OpticalTests.test_layout) ... ok
-test_manual_grid_anchors_with_crop_and_perspective (test_omr.OpticalTests.test_manual_grid_anchors_with_crop_and_perspective) ... ok
-test_manual_grid_invalid_order (test_omr.OpticalTests.test_manual_grid_invalid_order) ... ok
-test_proposals_clear_ambiguous_blank (test_omr.OpticalTests.test_proposals_clear_ambiguous_blank) ... ok
-test_reject_empty (test_omr.OpticalTests.test_reject_empty) ... ok
-test_reserves (test_omr.OpticalTests.test_reserves) ... ok
-test_shifted_main_grid_preserves_rows (test_omr.OpticalTests.test_shifted_main_grid_preserves_rows) ... ok (ejecutada aparte)
-
-Historial FIX08:
-FIX08: full suite after algorithm changes (before three additional tests):
-test_columns_with_reserves (test_answer_import.ImportTests.test_columns_with_reserves) ... ok
-test_compact (test_answer_import.ImportTests.test_compact) ... ok
-test_docx (test_answer_import.ImportTests.test_docx) ... ok
-test_invalid_file (test_answer_import.ImportTests.test_invalid_file) ... invalid pdf header: b'not a'
-EOF marker not found
-ok
-test_missing_and_duplicate_and_prose (test_answer_import.ImportTests.test_missing_and_duplicate_and_prose) ... ok
-test_questionnaire (test_answer_import.ImportTests.test_questionnaire) ... ok
-test_reserves (test_answer_import.ImportTests.test_reserves) ... ok
-test_all_correct (test_grading.GradingTests.test_all_correct) ... ok
-test_blank (test_grading.GradingTests.test_blank) ... ok
-test_five_options_custom_scoring (test_grading.GradingTests.test_five_options_custom_scoring) ... ok
-test_insufficient_reserves (test_grading.GradingTests.test_insufficient_reserves) ... ok
-test_invalid_config (test_grading.GradingTests.test_invalid_config) ... ok
-test_invalid_entries (test_grading.GradingTests.test_invalid_entries) ... ok
-test_large_exam (test_grading.GradingTests.test_large_exam) ... ok
-test_mixed (test_grading.GradingTests.test_mixed) ... ok
-test_negative_and_floor (test_grading.GradingTests.test_negative_and_floor) ... ok
-test_no_evaluable (test_grading.GradingTests.test_no_evaluable) ... ok
-test_precision_and_rounding (test_grading.GradingTests.test_precision_and_rounding) ... ok
-test_real_size_example (test_grading.GradingTests.test_real_size_example) ... ok
-test_replacement_order (test_grading.GradingTests.test_replacement_order) ... ok
-test_unused_reserves (test_grading.GradingTests.test_unused_reserves) ... ok
-test_zero_penalty (test_grading.GradingTests.test_zero_penalty) ... ok
-test_missing_reserves_warning (test_grading.OptionalReservesTests.test_missing_reserves_warning) ... ok
-test_batch_library_limit (test_library.LibraryTests.test_batch_library_limit) ... ok
-test_delete_clears_only_linked_drafts (test_library.LibraryTests.test_delete_clears_only_linked_drafts) ... ok
-test_deleted_template_original_preserved_not_relisted (test_library.LibraryTests.test_deleted_template_original_preserved_not_relisted) ... ok
-test_duplicate_pattern_and_overwrite (test_library.LibraryTests.test_duplicate_pattern_and_overwrite) ... ok
-test_import_does_not_register_and_cascade_is_explicit (test_library.LibraryTests.test_import_does_not_register_and_cascade_is_explicit) ... ok
-test_linked_and_legacy_entries (test_library.LibraryTests.test_linked_and_legacy_entries) ... ok
-test_migration_does_not_delete_attempts_with_recycled_old_ids (test_library.LibraryTests.test_migration_does_not_delete_attempts_with_recycled_old_ids) ... ok
-test_migration_keeps_unknown_dates (test_library.LibraryTests.test_migration_keeps_unknown_dates) ... invalid pdf header: b'old'
-EOF marker not found
-EOF marker not found
-ok
-test_independent_columns_with_curvature (test_omr.CurvedCircleTests.test_independent_columns_with_curvature) ... ok
-test_guided_block_rectangles_and_archive (test_omr.FlexibleTests.test_guided_block_rectangles_and_archive) ... ok
-test_many_pdf_pages (test_omr.FlexibleTests.test_many_pdf_pages) ... ok
-test_square_detection_and_same_page_reserves (test_omr.FlexibleTests.test_square_detection_and_same_page_reserves) ... ok
-test_black_not_guessed (test_omr.OpticalTests.test_black_not_guessed) ... ok
-test_blue_red_and_blank (test_omr.OpticalTests.test_blue_red_and_blank) ... ok
-test_decode_and_alignment (test_omr.OpticalTests.test_decode_and_alignment) ... ok
-test_double (test_omr.OpticalTests.test_double) ... ok
-test_identify_reversed_and_shifted_reserve (test_omr.OpticalTests.test_identify_reversed_and_shifted_reserve) ... ok
-test_layout (test_omr.OpticalTests.test_layout) ... ok
-test_manual_grid_anchors_with_crop_and_perspective (test_omr.OpticalTests.test_manual_grid_anchors_with_crop_and_perspective) ... ok
-test_manual_grid_invalid_order (test_omr.OpticalTests.test_manual_grid_invalid_order) ... ok
-test_proposals_clear_ambiguous_blank (test_omr.OpticalTests.test_proposals_clear_ambiguous_blank) ... ok
-test_reject_empty (test_omr.OpticalTests.test_reject_empty) ... ok
-test_reserves (test_omr.OpticalTests.test_reserves) ... ok
-test_shifted_main_grid_preserves_rows (test_omr.OpticalTests.test_shifted_main_grid_preserves_rows) ... ok
-test_delete_attempt_preserves_unrelated_draft_and_templates (test_storage.ManualStorageTests.test_delete_attempt_preserves_unrelated_draft_and_templates) ... ok
-test_delete_attempt_removes_linked_recovery (test_storage.ManualStorageTests.test_delete_attempt_removes_linked_recovery) ... ok
-test_draft_roundtrip (test_storage.ManualStorageTests.test_draft_roundtrip) ... ok
-test_optical_draft_replacement_does_not_change_saved (test_storage.ManualStorageTests.test_optical_draft_replacement_does_not_change_saved) ... ok
-test_optical_snapshots_exact_and_shared (test_storage.ManualStorageTests.test_optical_snapshots_exact_and_shared) ... ok
-test_saved_attempts_are_independent_of_recovery (test_storage.ManualStorageTests.test_saved_attempts_are_independent_of_recovery) ... ok
-test_separate_automatic_draft_and_history (test_storage.ManualStorageTests.test_separate_automatic_draft_and_history) ... ok
-test_solution_original_archive_independent (test_storage.ManualStorageTests.test_solution_original_archive_independent) ... ok
-test_templates_independent (test_storage.ManualStorageTests.test_templates_independent) ... ok
-test_upgrade_from_block01 (test_storage.ManualStorageTests.test_upgrade_from_block01) ... ok
-test_upgrade_from_schema2_preserves_data (test_storage.ManualStorageTests.test_upgrade_from_schema2_preserves_data) ... ok
-test_upgrade_from_schema4_keeps_legacy_attempt (test_storage.ManualStorageTests.test_upgrade_from_schema4_keeps_legacy_attempt) ... ok
-test_upgrade_from_schema5_preserves_documents_and_attempts (test_storage.ManualStorageTests.test_upgrade_from_schema5_preserves_documents_and_attempts) ... ok
-test_future_db_not_downgraded (test_storage.StorageTests.test_future_db_not_downgraded) ... ok
-test_initialization (test_storage.StorageTests.test_initialization) ... ok
-test_module_registry (test_storage.StorageTests.test_module_registry) ... ok
-test_persistence (test_storage.StorageTests.test_persistence) ... ok
-test_reject_unknown (test_storage.StorageTests.test_reject_unknown) ... ok
-test_batch_two_images_atomic (test_transfer.TransferTests.test_batch_two_images_atomic) ... ok
-test_limit_and_browser_agree (test_transfer.TransferTests.test_limit_and_browser_agree) ... ok
-test_transfer_above_previous_limit (test_transfer.TransferTests.test_transfer_above_previous_limit) ... ok
-test_upload_once_and_token (test_transfer.TransferTests.test_upload_once_and_token) ... ok
-test_automatic_workflow_history_and_excluded_cells (test_ui.UITests.test_automatic_workflow_history_and_excluded_cells) ... skipped 'PySide6 no disponible'
-test_clear_template_and_pending_number (test_ui.UITests.test_clear_template_and_pending_number) ... skipped 'PySide6 no disponible'
-test_config_counts_mismatch_requires_confirmation (test_ui.UITests.test_config_counts_mismatch_requires_confirmation) ... skipped 'PySide6 no disponible'
-test_config_structure_and_import (test_ui.UITests.test_config_structure_and_import) ... skipped 'PySide6 no disponible'
-test_direct_steps_and_current_result (test_ui.UITests.test_direct_steps_and_current_result) ... skipped 'PySide6 no disponible'
-test_exit_and_reentry_dialogs (test_ui.UITests.test_exit_and_reentry_dialogs) ... skipped 'PySide6 no disponible'
-test_history_delete_confirmation_and_active_draft (test_ui.UITests.test_history_delete_confirmation_and_active_draft) ... skipped 'PySide6 no disponible'
-test_import_source_tiles_and_mobile_page (test_ui.UITests.test_import_source_tiles_and_mobile_page) ... skipped 'PySide6 no disponible'
-test_large_tile_content_centered (test_ui.UITests.test_large_tile_content_centered) ... skipped 'PySide6 no disponible'
-test_library_documents_and_fresh_entry_from_history (test_ui.UITests.test_library_documents_and_fresh_entry_from_history) ... skipped 'PySide6 no disponible'
-test_library_root_and_deletion_confirmation (test_ui.UITests.test_library_root_and_deletion_confirmation) ... skipped 'PySide6 no disponible'
-test_manual_keyboard (test_ui.UITests.test_manual_keyboard) ... skipped 'PySide6 no disponible'
-test_manual_workflow_and_reopen (test_ui.UITests.test_manual_workflow_and_reopen) ... skipped 'PySide6 no disponible'
-test_missing_reserves_and_invalid_printed_option (test_ui.UITests.test_missing_reserves_and_invalid_printed_option) ... skipped 'PySide6 no disponible'
-test_navigation_and_settings (test_ui.UITests.test_navigation_and_settings) ... skipped 'PySide6 no disponible'
-test_optical_reopen_images_and_review (test_ui.UITests.test_optical_reopen_images_and_review) ... skipped 'PySide6 no disponible'
-test_same_template_consult_does_not_change_name_or_answers (test_ui.UITests.test_same_template_consult_does_not_change_name_or_answers) ... skipped 'PySide6 no disponible'
-test_saved_progress_and_reopen (test_ui.UITests.test_saved_progress_and_reopen) ... skipped 'PySide6 no disponible'
-test_shared_library_from_both_directions (test_ui.UITests.test_shared_library_from_both_directions) ... skipped 'PySide6 no disponible'
-test_template_auto_load_cancel_preserves_active (test_ui.UITests.test_template_auto_load_cancel_preserves_active) ... skipped 'PySide6 no disponible'
-test_view_template_without_replacing_draft (test_ui.UITests.test_view_template_without_replacing_draft) ... skipped 'PySide6 no disponible'
-test_wheel_does_not_change_form_controls (test_ui.UITests.test_wheel_does_not_change_form_controls) ... skipped 'PySide6 no disponible'
-
-----------------------------------------------------------------------
-Ran 91 tests in 38.441s
-
-OK (skipped=22)
-
-OMR suite with three added tests:
-test_independent_columns_with_curvature (test_omr.CurvedCircleTests.test_independent_columns_with_curvature) ... ok
-test_guided_block_rectangles_and_archive (test_omr.FlexibleTests.test_guided_block_rectangles_and_archive) ... ok
-test_many_pdf_pages (test_omr.FlexibleTests.test_many_pdf_pages) ... ok
-test_square_detection_and_same_page_reserves (test_omr.FlexibleTests.test_square_detection_and_same_page_reserves) ... ok
-test_black_not_guessed (test_omr.OpticalTests.test_black_not_guessed) ... ok
-test_blue_red_and_blank (test_omr.OpticalTests.test_blue_red_and_blank) ... ok
-test_decode_and_alignment (test_omr.OpticalTests.test_decode_and_alignment) ... ok
-test_double (test_omr.OpticalTests.test_double) ... ok
-test_identify_reversed_and_shifted_reserve (test_omr.OpticalTests.test_identify_reversed_and_shifted_reserve) ... ok
-test_layout (test_omr.OpticalTests.test_layout) ... ok
-test_manual_grid_anchors_with_crop_and_perspective (test_omr.OpticalTests.test_manual_grid_anchors_with_crop_and_perspective) ... ok
-test_manual_grid_invalid_order (test_omr.OpticalTests.test_manual_grid_invalid_order) ... ok
-test_proposals_clear_ambiguous_blank (test_omr.OpticalTests.test_proposals_clear_ambiguous_blank) ... ok
-test_reject_empty (test_omr.OpticalTests.test_reject_empty) ... ok
-test_reserves (test_omr.OpticalTests.test_reserves) ... ok
-test_shifted_main_grid_preserves_rows (test_omr.OpticalTests.test_shifted_main_grid_preserves_rows) ... ok
-test_four_columns_of_squares_not_mistaken_for_circles (test_omr.OutlineAlignmentTests.test_four_columns_of_squares_not_mistaken_for_circles) ... ok
-test_fourth_column_shift_and_different_pitch (test_omr.OutlineAlignmentTests.test_fourth_column_shift_and_different_pitch)
-Four complete columns, but the last is displaced and the page is curved. ... ok
-test_missing_column_is_not_a_valid_main_sheet (test_omr.OutlineAlignmentTests.test_missing_column_is_not_a_valid_main_sheet) ... ok
-
-----------------------------------------------------------------------
-Ran 19 tests in 44.212s
-
-OK
-
-
-## BLOCK 06 — FIX12 — v0.6.12
-- Ajuste común para círculos y cuadrados: elegir una columna detectada, señalar los cuatro centros de esa columna, previsualizar y aplicar. Las demás columnas se conservan. Redefinir bloques reconstruye una página si la detección inicial fue incorrecta. Restablecer automática usa la imagen guardada.
-- Se rechazan encuadres desproporcionados y bloques que se solapan con otras preguntas.
-- Una raya roja que atraviesa la fila deja la respuesta pendiente con «Posible anulada · tachadura roja · revisar». Una cruz roja aislada sigue siendo informativa. La anulación requiere confirmación del usuario; no se modifica el motor de notas.
-- Las cuatro pruebas de regresión añadidas pasan localmente. La prueba gráfica común queda pendiente de GitHub.
-
-
-FIX13 (v0.6.13):
-- Importar TEST 10 sin ventana de numeración; comprobar lectura, abrir ajuste y restablecer sin nueva importación.
-- Probar hojas circulares rosa y otras hojas de color, también con tinta azul y raya roja real; los fondos impresos no deben generar anuladas.
-- Probar nuevas distribuciones y un ajuste fallido: mismo diálogo para cualquier forma, no aceptar una numeración parcial incierta.
-- Verificar que los botones se muestran centrados y compactos y que las anuladas/reservas siguen funcionando.
-- 88 pruebas no gráficas superadas por grupos; 27 GUI pendientes, incluida la prueba de no abrir numeración durante la detección automática.
-
-
-FIX14 (v0.6.14):
-- Importar las hojas rosas y confirmar primera y última pregunta de cada columna.
-- Hoja 2023: revisar posibles anuladas 5, 6, 24, 38, 39, 100, 108, 109; confirmar manualmente.
-- Revisar también las dudas de tinta y comparar respuestas con el papel.
-- Repetir TEST 10 y hoja de reservas.
-- Renombrar plantilla; comprobar que el PDF, patrón y simulacro vinculado siguen intactos.
-- QR en iPhone: seleccionar múltiples archivos con botón grande, comprobar logo y enviar.
-- No subir las fotografías privadas al repositorio.
-
-FIX15: comprobar Simulacro 2023 desde PC y QR (mismo archivo y distintas fotos), 120 filas físicas, 8 tachaduras (5,6,24,38,39,100,108,109), ausencia de cabeceras como respuestas. Probar también TEST10, círculos blancos, reservas, relectura y conservación de datos. La edición manual de respuestas sigue disponible; se retira el ajuste geométrico manual de la interfaz.
-
-v0.6.23 FIX02:
-- Regresión local: 163 pruebas descubiertas en primera ejecución (126 superadas, 37 UI omitidas por ausencia de PySide6).
-- Nuevas pruebas locales: fila oscura de cuadrados frente a cabecera sólida; actualización atómica de modelo aprendido, eliminación y recuperación de páginas, identidad persistente. Ambas superadas; módulo external_models: 11/11.
-- Fotografía nueva del Test 10: 120 filas, 4 opciones impresas; OCR directo en 69 filas y comprobación de continuidad en 51, sin conflicto de numeración. Lectura de la 119: A. Probado con 107 y 120 preguntas configuradas, sin verificar una nota final ni la exactitud de todas las marcas contra un solucionario.
-- Añadidas pruebas UI de filtro, ausencia del botón en corrector, límites y título de repaso. Pendientes de ejecución en GitHub Actions/Windows, incluido el comportamiento de la animación y los avisos de campos numéricos.
-
-v0.6.24 FIX03 — resultado local de la revisión final:
+test_color_and_shapes (test_external_models.ExternalTests.test_color_and_shapes) ... ok
+test_edit_model_preserves_id_and_updates_pages_atomically (test_external_models.ExternalTests.test_edit_model_preserves_id_and_updates_pages_atomically) ... ok
+test_generated_examples (test_external_models.ExternalTests.test_generated_examples) ... ok
+test_hints_not_authoritative (test_external_models.ExternalTests.test_hints_not_authoritative) ... ok
+test_mismatch_printed_rows_rejected (test_external_models.ExternalTests.test_mismatch_printed_rows_rejected) ... ok
+test_missing_and_duplicate_labels (test_external_models.ExternalTests.test_missing_and_duplicate_labels) ... ok
+test_mixed_and_reversed_pages (test_external_models.ExternalTests.test_mixed_and_reversed_pages) ... ok
+test_pdf_labels_ignore_footer_and_headers (test_external_models.ExternalTests.test_pdf_labels_ignore_footer_and_headers) ... ok
+test_preview_nonmutating (test_external_models.ExternalTests.test_preview_nonmutating) ... ok
+test_single_row_and_overlapping_geometry (test_external_models.ExternalTests.test_single_row_and_overlapping_geometry) ... ok
+test_storage_roundtrip_and_duplicate (test_external_models.ExternalTests.test_storage_roundtrip_and_duplicate) ... ok
 test_blank_restores_and_original_not_overwritten (test_fix03.Fix03Tests.test_blank_restores_and_original_not_overwritten) ... ok
 test_local_ocr_photo (test_fix03.Fix03Tests.test_local_ocr_photo) ... ok
 test_mobile_pickers_and_extensions (test_fix03.Fix03Tests.test_mobile_pickers_and_extensions) ... ok
@@ -343,15 +27,16 @@ test_photo_key_and_archive (test_fix03.Fix03Tests.test_photo_key_and_archive) ..
 test_reversible_annulments_and_saved_reserves (test_fix03.Fix03Tests.test_reversible_annulments_and_saved_reserves) ... ok
 test_word_embedded_scan_order (test_fix03.Fix03Tests.test_word_embedded_scan_order) ... ok
 test_word_list_reserves_and_blanks (test_fix03.Fix03Tests.test_word_list_reserves_and_blanks) ... ok
-test_columns_with_reserves (test_answer_import.ImportTests.test_columns_with_reserves) ... ok
-test_compact (test_answer_import.ImportTests.test_compact) ... ok
-test_docx (test_answer_import.ImportTests.test_docx) ... ok
-test_invalid_file (test_answer_import.ImportTests.test_invalid_file) ... invalid pdf header: b'not a'
-EOF marker not found
-ok
-test_missing_and_duplicate_and_prose (test_answer_import.ImportTests.test_missing_and_duplicate_and_prose) ... ok
-test_questionnaire (test_answer_import.ImportTests.test_questionnaire) ... ok
-test_reserves (test_answer_import.ImportTests.test_reserves) ... ok
+test_columns_reserve_layout (test_fix04.Fix04Tests.test_columns_reserve_layout) ... ok
+test_native_picker_not_three_buttons (test_fix04.Fix04Tests.test_native_picker_not_three_buttons) ... ok
+test_missing_printed_letter_is_not_invented (test_fix05.Fix05Tests.test_missing_printed_letter_is_not_invented) ... ok
+test_windows_omitted_letter_recovered_from_pixels (test_fix05.Fix05Tests.test_windows_omitted_letter_recovered_from_pixels) ... ok
+test_both_fields_missing_from_ocr (test_fix06.Fix06Tests.test_both_fields_missing_from_ocr) ... ok
+test_letter_not_printed (test_fix06.Fix06Tests.test_letter_not_printed) ... ok
+test_number_not_printed (test_fix06.Fix06Tests.test_number_not_printed) ... ok
+test_ocr_omitted_entire_line (test_fix06.Fix06Tests.test_ocr_omitted_entire_line) ... ok
+test_visible_but_unreadable_number_not_inferred (test_fix06.Fix06Tests.test_visible_but_unreadable_number_not_inferred) ... ok
+test_windows_missing_number_including_first_and_reserve (test_fix06.Fix06Tests.test_windows_missing_number_including_first_and_reserve) ... ok
 test_annulled_without_reserves (test_grading.AttemptAnnulmentTests.test_annulled_without_reserves) ... ok
 test_key_and_attempt_annulment_not_counted_twice_and_skip_reserve (test_grading.AttemptAnnulmentTests.test_key_and_attempt_annulment_not_counted_twice_and_skip_reserve) ... ok
 test_missing_reserve_warning_uses_attempt_annulments (test_grading.AttemptAnnulmentTests.test_missing_reserve_warning_uses_attempt_annulments) ... ok
@@ -389,6 +74,96 @@ test_disconnect_reports_terminal_state_and_blocks_upload (test_mobile_session.Mo
 test_expiry (test_mobile_session.MobileSessionTests.test_expiry) ... ok
 test_reuse_across_destinations_and_countdown (test_mobile_session.MobileSessionTests.test_reuse_across_destinations_and_countdown) ... ok
 test_wrong_screen_and_wrong_format (test_mobile_session.MobileSessionTests.test_wrong_screen_and_wrong_format) ... ok
+test_blank_red_double_black_and_cancel (test_model_reader.ModelReaderTests.test_blank_red_double_black_and_cancel) ... ok
+test_custom_landscape_and_archive (test_model_reader.ModelReaderTests.test_custom_landscape_and_archive) ... ok
+test_external_reference_and_reversed_reserves (test_model_reader.ModelReaderTests.test_external_reference_and_reversed_reserves) ... ok
+test_learned_reader_fallback_preserves_possible_annulment (test_model_reader.ModelReaderTests.test_learned_reader_fallback_preserves_possible_annulment) ... ok
+test_own_presets_printed_id_and_geometry (test_model_reader.ModelReaderTests.test_own_presets_printed_id_and_geometry) ... ok
+test_qr_is_not_enough (test_model_reader.ModelReaderTests.test_qr_is_not_enough) ... ok
+test_unknown_and_invalid_fall_back (test_model_reader.ModelReaderTests.test_unknown_and_invalid_fall_back) ... ok
+test_all_numbers_and_geometry (test_models.ModelTests.test_all_numbers_and_geometry) ... ok
+test_color_names_and_empty_observations (test_models.ModelTests.test_color_names_and_empty_observations) ... ok
+test_invalid (test_models.ModelTests.test_invalid) ... ok
+test_model_library_roundtrip_and_rename (test_models.ModelTests.test_model_library_roundtrip_and_rename) ... ok
+test_presets_and_page_count (test_models.ModelTests.test_presets_and_page_count) ... ok
+test_render_pdf (test_models.ModelTests.test_render_pdf) ... ok
+test_conflicting_sequences (test_number_ocr.NumberOCRTests.test_conflicting_sequences) ... ok
+test_consistent_real_numbering (test_number_ocr.NumberOCRTests.test_consistent_real_numbering) ... ok
+test_duplicate_numbers_rejected (test_number_ocr.NumberOCRTests.test_duplicate_numbers_rejected) ... ok
+test_explicit_reserve_prefix_can_identify_new_block (test_number_ocr.NumberOCRTests.test_explicit_reserve_prefix_can_identify_new_block) ... ok
+test_missing_reserve_prefix_does_not_convert_to_ordinary (test_number_ocr.NumberOCRTests.test_missing_reserve_prefix_does_not_convert_to_ordinary) ... ok
+test_optional_engine_integration (test_number_ocr.NumberOCRTests.test_optional_engine_integration) ... ok
+test_real_local_engine_and_archive (test_number_ocr.NumberOCRTests.test_real_local_engine_and_archive) ... ok
+test_weak_or_missing_ocr_keeps_geometry (test_number_ocr.NumberOCRTests.test_weak_or_missing_ocr_keeps_geometry) ... ok
+test_auto_numbering_rejects_unmapped_partial_page (test_omr.AutomaticColorTests.test_auto_numbering_rejects_unmapped_partial_page) ... ok
+test_colored_known_template_and_red_stroke (test_omr.AutomaticColorTests.test_colored_known_template_and_red_stroke) ... ok
+test_new_blue_layout_not_fixed_coordinates (test_omr.AutomaticColorTests.test_new_blue_layout_not_fixed_coordinates) ... ok
+test_square_auto_numbering_without_dialog (test_omr.AutomaticColorTests.test_square_auto_numbering_without_dialog) ... ok
+test_independent_columns_with_curvature (test_omr.CurvedCircleTests.test_independent_columns_with_curvature) ... ok
+test_guided_block_rectangles_and_archive (test_omr.FlexibleTests.test_guided_block_rectangles_and_archive) ... ok
+test_many_pdf_pages (test_omr.FlexibleTests.test_many_pdf_pages) ... ok
+test_square_detection_and_same_page_reserves (test_omr.FlexibleTests.test_square_detection_and_same_page_reserves) ... ok
+test_guided_rows_have_individual_quads (test_omr.GuidedPreviewTests.test_guided_rows_have_individual_quads) ... ok
+test_group_and_replace_one_column_only (test_omr.ManualColumnAndStrikeTests.test_group_and_replace_one_column_only) ... ok
+test_red_strike_requires_review_not_red_cross (test_omr.ManualColumnAndStrikeTests.test_red_strike_requires_review_not_red_cross) ... ok
+test_reject_full_page_as_one_block (test_omr.ManualColumnAndStrikeTests.test_reject_full_page_as_one_block) ... ok
+test_square_strike_and_grouping (test_omr.ManualColumnAndStrikeTests.test_square_strike_and_grouping) ... ok
+test_black_not_guessed (test_omr.OpticalTests.test_black_not_guessed) ... ok
+test_blue_red_and_blank (test_omr.OpticalTests.test_blue_red_and_blank) ... ok
+test_decode_and_alignment (test_omr.OpticalTests.test_decode_and_alignment) ... ok
+test_double (test_omr.OpticalTests.test_double) ... ok
+test_identify_reversed_and_shifted_reserve (test_omr.OpticalTests.test_identify_reversed_and_shifted_reserve) ... ok
+test_layout (test_omr.OpticalTests.test_layout) ... ok
+test_manual_grid_anchors_with_crop_and_perspective (test_omr.OpticalTests.test_manual_grid_anchors_with_crop_and_perspective) ... ok
+test_manual_grid_invalid_order (test_omr.OpticalTests.test_manual_grid_invalid_order) ... ok
+test_proposals_clear_ambiguous_blank (test_omr.OpticalTests.test_proposals_clear_ambiguous_blank) ... ok
+test_reject_empty (test_omr.OpticalTests.test_reject_empty) ... ok
+test_reserves (test_omr.OpticalTests.test_reserves) ... ok
+test_shifted_main_grid_preserves_rows (test_omr.OpticalTests.test_shifted_main_grid_preserves_rows) ... ok
+test_four_columns_of_squares_not_mistaken_for_circles (test_omr.OutlineAlignmentTests.test_four_columns_of_squares_not_mistaken_for_circles) ... ok
+test_fourth_column_shift_and_different_pitch (test_omr.OutlineAlignmentTests.test_fourth_column_shift_and_different_pitch)
+Four complete columns, but the last is displaced and the page is curved. ... ok
+test_missing_column_is_not_a_valid_main_sheet (test_omr.OutlineAlignmentTests.test_missing_column_is_not_a_valid_main_sheet) ... ok
+test_scaled_colored_rows_preserve_crossed_row_indices (test_omr.RepeatedPrintedRowsTests.test_scaled_colored_rows_preserve_crossed_row_indices) ... ok
+test_physical_reserves_recognized_even_without_key (test_omr.ReserveImportRegression.test_physical_reserves_recognized_even_without_key) ... ok
+test_archive_without_row_geometry_remains_readable (test_omr.SquarePreviewTests.test_archive_without_row_geometry_remains_readable) ... ok
+test_fallback_keeps_photo_and_maps_row_coordinates (test_omr.SquarePreviewTests.test_fallback_keeps_photo_and_maps_row_coordinates) ... ok
+test_unrotated_canvas_and_horizontal_crops (test_omr.SquarePreviewTests.test_unrotated_canvas_and_horizontal_crops) ... ok
+test_dark_square_row_is_not_a_header (test_omr.VerifiedNumberingTests.test_dark_square_row_is_not_a_header) ... ok
+test_header_anchors_allow_column_specific_heights (test_omr.VerifiedNumberingTests.test_header_anchors_allow_column_specific_heights) ... ok
+test_header_cannot_be_accepted_as_answer (test_omr.VerifiedNumberingTests.test_header_cannot_be_accepted_as_answer) ... ok
+test_remove_ordinary_and_keep_reserves_without_solution (test_page_removal.PageRemovalTests.test_remove_ordinary_and_keep_reserves_without_solution) ... ok
+test_remove_reserve_and_save_roundtrip (test_page_removal.PageRemovalTests.test_remove_reserve_and_save_roundtrip) ... ok
+test_complete_only_and_normalized_stats (test_progress.ProgressTests.test_complete_only_and_normalized_stats) ... ok
+test_empty_and_undefined_grade (test_progress.ProgressTests.test_empty_and_undefined_grade) ... ok
+test_metric_rows_consistent_with_grade (test_progress.ProgressTests.test_metric_rows_consistent_with_grade) ... ok
+test_period_mode_query_and_grouping (test_progress.ProgressTests.test_period_mode_query_and_grouping) ... ok
+test_uncorrected_or_pending_form_excluded (test_progress.ProgressTests.test_uncorrected_or_pending_form_excluded) ... ok
+test_updated_and_deleted_records_do_not_duplicate (test_progress.ProgressTests.test_updated_and_deleted_records_do_not_duplicate) ... ok
+test_question_view_columns_and_filters (test_progress.ProgressUITests.test_question_view_columns_and_filters) ... skipped 'PySide6 no disponible'
+test_review_is_read_only_and_search (test_progress.ProgressUITests.test_review_is_read_only_and_search) ... skipped 'PySide6 no disponible'
+test_combined_key_ignored_and_key_import_independent (test_questionnaires.QuestionnaireTests.test_combined_key_ignored_and_key_import_independent) ... ok
+test_combined_reverse_heading (test_questionnaires.QuestionnaireTests.test_combined_reverse_heading) ... ok
+test_duplicate_option_is_flagged (test_questionnaires.QuestionnaireTests.test_duplicate_option_is_flagged) ... ok
+test_gap_not_renumbered (test_questionnaires.QuestionnaireTests.test_gap_not_renumbered) ... ok
+test_invalid_key_only_rejected (test_questionnaires.QuestionnaireTests.test_invalid_key_only_rejected) ... ok
+test_legacy_malformed_snapshot_and_manual_correction (test_questionnaires.QuestionnaireTests.test_legacy_malformed_snapshot_and_manual_correction) ... ok
+test_multpage_and_reserve (test_questionnaires.QuestionnaireTests.test_multpage_and_reserve) ... ok
+test_no_phantom_links_or_note_changes (test_questionnaires.QuestionnaireTests.test_no_phantom_links_or_note_changes) ... ok
+test_notes_and_nested_lists_ignored (test_questionnaires.QuestionnaireTests.test_notes_and_nested_lists_ignored) ... ok
+test_questions_and_reserves (test_questionnaires.QuestionnaireTests.test_questions_and_reserves) ... ok
+test_storage_and_snapshot (test_questionnaires.QuestionnaireTests.test_storage_and_snapshot) ... ok
+test_valid_rc1_hash_unchanged (test_questionnaires.QuestionnaireTests.test_valid_rc1_hash_unchanged) ... ok
+test_word_typed_numbering (test_questionnaires.QuestionnaireTests.test_word_typed_numbering) ... ok
+test_direct_selection_and_search (test_questionnaires.QuestionnaireUITests.test_direct_selection_and_search) ... skipped 'PySide6 no disponible'
+test_editor_distributes_only_after_confirmation (test_questionnaires.QuestionnaireUITests.test_editor_distributes_only_after_confirmation) ... skipped 'PySide6 no disponible'
+test_navigation_and_persistence (test_questionnaires.QuestionnaireUITests.test_navigation_and_persistence) ... skipped 'PySide6 no disponible'
+test_cache_survives_restart_and_changed_document_reindexed (test_semantic.SemanticTests.test_cache_survives_restart_and_changed_document_reindexed) ... ok
+test_close_semantic_topics_do_not_auto_assign (test_semantic.SemanticTests.test_close_semantic_topics_do_not_auto_assign) ... ok
+test_disagreement_and_semantic_only_never_auto_assign (test_semantic.SemanticTests.test_disagreement_and_semantic_only_never_auto_assign) ... ok
+test_negative_and_review_pending (test_semantic.SemanticTests.test_negative_and_review_pending) ... ok
+test_semantic_consensus_retains_real_source_and_never_proves_answer (test_semantic.SemanticTests.test_semantic_consensus_retains_real_source_and_never_proves_answer) ... ok
+test_windows_are_original_and_do_not_mix_documents (test_semantic.SemanticTests.test_windows_are_original_and_do_not_mix_documents) ... ok
 test_delete_attempt_preserves_unrelated_draft_and_templates (test_storage.ManualStorageTests.test_delete_attempt_preserves_unrelated_draft_and_templates) ... ok
 test_delete_attempt_removes_linked_recovery (test_storage.ManualStorageTests.test_delete_attempt_removes_linked_recovery) ... ok
 test_draft_roundtrip (test_storage.ManualStorageTests.test_draft_roundtrip) ... ok
@@ -407,80 +182,89 @@ test_initialization (test_storage.StorageTests.test_initialization) ... ok
 test_module_registry (test_storage.StorageTests.test_module_registry) ... ok
 test_persistence (test_storage.StorageTests.test_persistence) ... ok
 test_reject_unknown (test_storage.StorageTests.test_reject_unknown) ... ok
+test_manual_assignment_preserved_and_exclusion (test_topic_match.IntegrationTests.test_manual_assignment_preserved_and_exclusion) ... ok
+test_new_topics_sync_and_no_exam_mutation (test_topic_match.IntegrationTests.test_new_topics_sync_and_no_exam_mutation) ... ok
+test_replacing_source_drops_manual_and_old_links (test_topic_match.IntegrationTests.test_replacing_source_drops_manual_and_old_links) ... ok
+test_solution_change_invalidates_auto_and_repeated_occurrences (test_topic_match.IntegrationTests.test_solution_change_invalidates_auto_and_repeated_occurrences) ... ok
+test_topic_accordion_and_read_only_question (test_topic_match.IntegrationUITests.test_topic_accordion_and_read_only_question) ... skipped 'PySide6 no disponible'
+test_ambiguity_and_negative_and_bad_options (test_topic_match.RetrievalTests.test_ambiguity_and_negative_and_bad_options) ... ok
+test_exact_document_and_no_invention (test_topic_match.RetrievalTests.test_exact_document_and_no_invention) ... ok
+test_long_pdf_excerpts_are_literal_and_referenced (test_topic_match.RetrievalTests.test_long_pdf_excerpts_are_literal_and_referenced) ... ok
+test_context_is_literal_and_within_topic (test_topic_match_fix01.CorpusTests.test_context_is_literal_and_within_topic) ... ok
+test_generic_answer_uses_topic_not_letter (test_topic_match_fix01.CorpusTests.test_generic_answer_uses_topic_not_letter) ... ok
+test_missing_topic_and_ambiguous_documents (test_topic_match_fix01.CorpusTests.test_missing_topic_and_ambiguous_documents) ... ok
+test_negative_question_can_identify_subject_without_verifying (test_topic_match_fix01.CorpusTests.test_negative_question_can_identify_subject_without_verifying) ... ok
+test_does_not_replace_already_imported_questions (test_topic_match_fix01.RecoveryTests.test_does_not_replace_already_imported_questions) ... ok
+test_explicit_decisions_survive_recovery (test_topic_match_fix01.RecoveryTests.test_explicit_decisions_survive_recovery) ... ok
+test_no_recovery_if_key_differs_or_only_key (test_topic_match_fix01.RecoveryTests.test_no_recovery_if_key_differs_or_only_key) ... ok
+test_recover_exact_document_preserves_grade_and_date (test_topic_match_fix01.RecoveryTests.test_recover_exact_document_preserves_grade_and_date) ... ok
+test_atomic_validation_and_reopen (test_topic_progress.TopicTests.test_atomic_validation_and_reopen) ... ok
+test_empty_search (test_topic_progress.TopicTests.test_empty_search) ... ok
+test_group_across_attempts_and_exclude_unused_reserves (test_topic_progress.TopicTests.test_group_across_attempts_and_exclude_unused_reserves) ... ok
+test_no_guess_from_title_or_changed_source (test_topic_progress.TopicTests.test_no_guess_from_title_or_changed_source) ... ok
+test_recorrect_and_delete (test_topic_progress.TopicTests.test_recorrect_and_delete) ... ok
+test_switch_and_search_and_read_only_topic_detail (test_topic_progress.TopicUITests.test_switch_and_search_and_read_only_topic_detail) ... skipped 'PySide6 no disponible'
+test_additive_migration_existing_database (test_topics.TopicTests.test_additive_migration_existing_database) ... ok
+test_deletion_only_topic_and_links (test_topics.TopicTests.test_deletion_only_topic_and_links) ... ok
+test_duplicate_and_invalid_atomic (test_topics.TopicTests.test_duplicate_and_invalid_atomic) ... ok
+test_image_kept_without_inventing_text (test_topics.TopicTests.test_image_kept_without_inventing_text) ... ok
+test_pdf_pages_and_partial (test_topics.TopicTests.test_pdf_pages_and_partial) ... ok
+test_persistence_search_sort_and_rename (test_topics.TopicTests.test_persistence_search_sort_and_rename) ... ok
+test_word_references_and_suggestion (test_topics.TopicTests.test_word_references_and_suggestion) ... ok
+test_library_navigation_and_mobile_destination (test_topics.TopicUITests.test_library_navigation_and_mobile_destination) ... skipped 'PySide6 no disponible'
 test_batch_two_images_atomic (test_transfer.TransferTests.test_batch_two_images_atomic) ... ok
 test_limit_and_browser_agree (test_transfer.TransferTests.test_limit_and_browser_agree) ... ok
 test_mobile_large_file_selector_and_brand (test_transfer.TransferTests.test_mobile_large_file_selector_and_brand) ... ok
 test_reusable_qr_batches_and_finalization (test_transfer.TransferTests.test_reusable_qr_batches_and_finalization) ... ok
 test_transfer_above_previous_limit (test_transfer.TransferTests.test_transfer_above_previous_limit) ... ok
 test_upload_once_and_token (test_transfer.TransferTests.test_upload_once_and_token) ... ok
-test_remove_ordinary_and_keep_reserves_without_solution (test_page_removal.PageRemovalTests.test_remove_ordinary_and_keep_reserves_without_solution) ... ok
-test_remove_reserve_and_save_roundtrip (test_page_removal.PageRemovalTests.test_remove_reserve_and_save_roundtrip) ... ok
+test_alignment_has_same_actions_for_both_shapes (test_ui.UITests.test_alignment_has_same_actions_for_both_shapes) ... skipped 'PySide6 no disponible'
+test_alignment_workspace_cancel_and_apply (test_ui.UITests.test_alignment_workspace_cancel_and_apply) ... skipped 'PySide6 no disponible'
+test_annulment_controls_and_saved_attempt (test_ui.UITests.test_annulment_controls_and_saved_attempt) ... skipped 'PySide6 no disponible'
+test_automatic_workflow_history_and_excluded_cells (test_ui.UITests.test_automatic_workflow_history_and_excluded_cells) ... skipped 'PySide6 no disponible'
+test_blank_model_import_only_in_library (test_ui.UITests.test_blank_model_import_only_in_library) ... skipped 'PySide6 no disponible'
+test_clear_template_and_pending_number (test_ui.UITests.test_clear_template_and_pending_number) ... skipped 'PySide6 no disponible'
+test_config_counts_mismatch_requires_confirmation (test_ui.UITests.test_config_counts_mismatch_requires_confirmation) ... skipped 'PySide6 no disponible'
+test_config_structure_and_import (test_ui.UITests.test_config_structure_and_import) ... skipped 'PySide6 no disponible'
+test_delete_one_optical_page_and_preserve_other (test_ui.UITests.test_delete_one_optical_page_and_preserve_other) ... skipped 'PySide6 no disponible'
+test_direct_steps_and_current_result (test_ui.UITests.test_direct_steps_and_current_result) ... skipped 'PySide6 no disponible'
+test_exit_and_reentry_dialogs (test_ui.UITests.test_exit_and_reentry_dialogs) ... skipped 'PySide6 no disponible'
+test_external_library_review_and_mobile_destination (test_ui.UITests.test_external_library_review_and_mobile_destination) ... skipped 'PySide6 no disponible'
+test_fix03_enter_does_not_open_colors (test_ui.UITests.test_fix03_enter_does_not_open_colors) ... skipped 'PySide6 no disponible'
+test_fix03_predictor_selects_exact_template (test_ui.UITests.test_fix03_predictor_selects_exact_template) ... skipped 'PySide6 no disponible'
+test_fix03_recalculate_from_result_and_reopen (test_ui.UITests.test_fix03_recalculate_from_result_and_reopen) ... skipped 'PySide6 no disponible'
+test_history_delete_confirmation_and_active_draft (test_ui.UITests.test_history_delete_confirmation_and_active_draft) ... skipped 'PySide6 no disponible'
+test_home_phrases_and_renamed_module (test_ui.UITests.test_home_phrases_and_renamed_module) ... skipped 'PySide6 no disponible'
+test_import_reserve_without_key_keeps_image_and_does_not_score (test_ui.UITests.test_import_reserve_without_key_keeps_image_and_does_not_score) ... skipped 'PySide6 no disponible'
+test_import_source_tiles_and_mobile_page (test_ui.UITests.test_import_source_tiles_and_mobile_page) ... skipped 'PySide6 no disponible'
+test_large_tile_content_centered (test_ui.UITests.test_large_tile_content_centered) ... skipped 'PySide6 no disponible'
+test_library_documents_and_fresh_entry_from_history (test_ui.UITests.test_library_documents_and_fresh_entry_from_history) ... skipped 'PySide6 no disponible'
+test_library_root_and_deletion_confirmation (test_ui.UITests.test_library_root_and_deletion_confirmation) ... skipped 'PySide6 no disponible'
+test_manual_keyboard (test_ui.UITests.test_manual_keyboard) ... skipped 'PySide6 no disponible'
+test_manual_workflow_and_reopen (test_ui.UITests.test_manual_workflow_and_reopen) ... skipped 'PySide6 no disponible'
+test_missing_reserves_and_invalid_printed_option (test_ui.UITests.test_missing_reserves_and_invalid_printed_option) ... skipped 'PySide6 no disponible'
+test_mobile_connection_routes_and_keeps_link (test_ui.UITests.test_mobile_connection_routes_and_keeps_link) ... skipped 'PySide6 no disponible'
+test_mobile_optical_replacement_cancel_and_new_reserve (test_ui.UITests.test_mobile_optical_replacement_cancel_and_new_reserve) ... skipped 'PySide6 no disponible'
+test_mobile_reusable_dialog_accumulates_until_finish (test_ui.UITests.test_mobile_reusable_dialog_accumulates_until_finish) ... skipped 'PySide6 no disponible'
+test_mobile_solution_replace_cancel_preserves_key (test_ui.UITests.test_mobile_solution_replace_cancel_preserves_key) ... skipped 'PySide6 no disponible'
+test_model_consult_is_read_only_and_named_color (test_ui.UITests.test_model_consult_is_read_only_and_named_color) ... skipped 'PySide6 no disponible'
+test_model_range_validation (test_ui.UITests.test_model_range_validation) ... skipped 'PySide6 no disponible'
+test_models_library_and_editor (test_ui.UITests.test_models_library_and_editor) ... skipped 'PySide6 no disponible'
+test_navigation_and_settings (test_ui.UITests.test_navigation_and_settings) ... skipped 'PySide6 no disponible'
+test_optical_reopen_images_and_review (test_ui.UITests.test_optical_reopen_images_and_review) ... skipped 'PySide6 no disponible'
+test_restore_numbering_without_reimport (test_ui.UITests.test_restore_numbering_without_reimport) ... skipped 'PySide6 no disponible'
+test_same_template_consult_does_not_change_name_or_answers (test_ui.UITests.test_same_template_consult_does_not_change_name_or_answers) ... skipped 'PySide6 no disponible'
+test_saved_progress_and_reopen (test_ui.UITests.test_saved_progress_and_reopen) ... skipped 'PySide6 no disponible'
+test_shared_library_from_both_directions (test_ui.UITests.test_shared_library_from_both_directions) ... skipped 'PySide6 no disponible'
+test_successful_import_and_reset_never_open_numbering (test_ui.UITests.test_successful_import_and_reset_never_open_numbering) ... skipped 'PySide6 no disponible'
+test_template_auto_load_cancel_preserves_active (test_ui.UITests.test_template_auto_load_cancel_preserves_active) ... skipped 'PySide6 no disponible'
+test_template_search_filters_without_changing_exam (test_ui.UITests.test_template_search_filters_without_changing_exam) ... skipped 'PySide6 no disponible'
+test_view_template_without_replacing_draft (test_ui.UITests.test_view_template_without_replacing_draft) ... skipped 'PySide6 no disponible'
+test_wheel_does_not_change_form_controls (test_ui.UITests.test_wheel_does_not_change_form_controls) ... skipped 'PySide6 no disponible'
 
 ----------------------------------------------------------------------
-Ran 74 tests in 5.715s
+Ran 255 tests in 208.155s
 
-OK
+OK (skipped=51)
 
-
-=== v0.6.25 FIX04: pruebas dirigidas ===
-test_columns_with_reserves (test_answer_import.ImportTests.test_columns_with_reserves) ... ok
-test_compact (test_answer_import.ImportTests.test_compact) ... ok
-test_docx (test_answer_import.ImportTests.test_docx) ... ok
-test_invalid_file (test_answer_import.ImportTests.test_invalid_file) ... invalid pdf header: b'not a'
-EOF marker not found
-ok
-test_missing_and_duplicate_and_prose (test_answer_import.ImportTests.test_missing_and_duplicate_and_prose) ... ok
-test_questionnaire (test_answer_import.ImportTests.test_questionnaire) ... ok
-test_reserves (test_answer_import.ImportTests.test_reserves) ... ok
-test_blank_restores_and_original_not_overwritten (test_fix03.Fix03Tests.test_blank_restores_and_original_not_overwritten) ... ok
-test_local_ocr_photo (test_fix03.Fix03Tests.test_local_ocr_photo) ... ok
-test_mobile_pickers_and_extensions (test_fix03.Fix03Tests.test_mobile_pickers_and_extensions) ... ok
-test_photo_key_and_archive (test_fix03.Fix03Tests.test_photo_key_and_archive) ... ok
-test_reversible_annulments_and_saved_reserves (test_fix03.Fix03Tests.test_reversible_annulments_and_saved_reserves) ... ok
-test_word_embedded_scan_order (test_fix03.Fix03Tests.test_word_embedded_scan_order) ... ok
-test_word_list_reserves_and_blanks (test_fix03.Fix03Tests.test_word_list_reserves_and_blanks) ... ok
-test_columns_reserve_layout (test_fix04.Fix04Tests.test_columns_reserve_layout) ... ok
-test_native_picker_not_three_buttons (test_fix04.Fix04Tests.test_native_picker_not_three_buttons) ... ok
-test_changed_destination_while_uploading (test_mobile_session.MobileSessionTests.test_changed_destination_while_uploading) ... ok
-test_disconnect_reports_terminal_state_and_blocks_upload (test_mobile_session.MobileSessionTests.test_disconnect_reports_terminal_state_and_blocks_upload) ... ok
-test_expiry (test_mobile_session.MobileSessionTests.test_expiry) ... ok
-test_reuse_across_destinations_and_countdown (test_mobile_session.MobileSessionTests.test_reuse_across_destinations_and_countdown) ... ok
-test_wrong_screen_and_wrong_format (test_mobile_session.MobileSessionTests.test_wrong_screen_and_wrong_format) ... ok
-
-----------------------------------------------------------------------
-Ran 21 tests in 1.783s
-
-OK
-
-Foto privada de simulacro 19: 120/120 ordinarias, 9/9 reservas, verificación visual completa. No incluida en ZIP.
-Python compileall y node --check: correctos. Interfaz Qt e iPhone pendientes.
-
-=== v0.6.26 FIX05 ===
-Compilación Windows 94 (FIX04): 180 pruebas, 1 error en test_columns_reserve_layout por OCR «3.» sin letra. FIX05 conserva esa prueba y añade dos pruebas de regresión con omisión simulada sobre OCR real y letra realmente ausente.
-Batería local completa: 182 pruebas descubiertas, 139 aprobadas, 43 omitidas por falta de PySide6, 0 errores y 0 fallos. Tesseract 5.5.0 local; Windows/Tesseract 5.5.3 pendiente.
-Fotografía simulacro 19: 129/129 coincidencias con transcripción visual independiente (120 ordinarias + 9 reservas). PDF S24: 120 + 9; PDF temas 56–59: 107 + 0. Documentos privados excluidos del ZIP.
-Python compileall correcto. Compilación exclusivamente manual.
-
-=== v0.6.27 FIX06 ===
-Compilación Windows 95: 182 pruebas, 2 errores por OCR «.a» sin número. Recuperación independiente de ambos campos y filas omitidas. 188 pruebas locales: 145 correctas, 43 omitidas por PySide6 no disponible, 0 fallos. Incluye las seis nuevas regresiones con OCR real y omisiones simuladas; pruebas anteriores FIX04 y FIX05 conservadas. Prueba adicional sintética de 120 ordinarias + 9 reservas: 129/129 correctas; importación de los PDF privados S24 (120+9) y temas 56-59 (107+0) correcta. La foto original del simulacro 19 no se ha reejecutado en esta revisión. No se incluyen documentos privados. Windows con Tesseract 5.5.3 y EXE pendientes de validar.
-
----
-BLOCK 06E RC1 (v0.6.28) — lista de verificación en Windows
-1. Compilar manualmente y abrir el EXE, comprobar v0.6.28 BLOCK 06E y los modelos/plantillas/simulacros guardados.
-2. Imprimir Ágora Clásico, marcar algunas A/B/C y reservas con bolígrafo azul; subir ambas páginas en orden inverso por QR. Verificar numeración, recortes y que «Ver hoja y casillas» indique Ágora Clásico si se reconoció por modelo.
-3. Probar Ágora Compacto/Estándar o un personalizado con cuadrados/óvalos, 4/5 opciones, color distinto y orientación horizontal. Marcas dobles, rojo y tachaduras quedan revisables; sin respuesta inventada.
-4. Importar un modelo externo en blanco desde Mis modelos, guardar, fotografiar la hoja rellenada equivalente y corregir por PC y móvil. Probar ordinarias y reservas, hoja ligeramente inclinada. Si el registro no es seguro se usa lector universal.
-5. Probar hoja desconocida sin modelo, TEST 10, simulacro 24, hoja 2023 y reservas. Deben mantener el flujo anterior sin diálogos nuevos.
-6. Releer hoja, comprobar vista previa y conservación de revisiones manuales, anular/desanular, recalcular, guardar y reabrir. El modelo, las imágenes y los recortes deben mantenerse cuando se usó el reconocimiento por modelo.
-7. Comprobar que el QR reutilizable y la biblioteca funcionan como en STABLE. No hay cambios en el OCR de solucionarios.
-
-
-BLOCK 07 RC1: 55 pruebas de progreso, puntuación, almacenamiento y biblioteca ejecutadas; 53 correctas y 2 gráficas omitidas por ausencia de PySide6. Compilación sintáctica correcta. Pruebas de interfaz y smoke EXE se ejecutan en GitHub Windows. Las dos pruebas físicas de modelos impresos de 06E siguen pendientes.
-
-BLOCK 07 RC2 v0.7.1: pruebas locales 58 OK (test_topic_progress 5, test_progress 6, test_storage 18, test_library 9, test_grading 20), 3 GUI omitidas por ausencia de PySide6. compileall OK. El resto de la suite queda incluido para GitHub; no se afirma haberlo ejecutado en esta revisión.
-
-BLOCK 08A RC1 v0.8.0: test_topics 7 OK/1 omitida, test_storage 18 OK, test_library 9 OK, test_topic_progress 5 OK/1 omitida, test_progress 6 OK/2 omitidas, test_grading 20 OK. Total 65 correctas, 4 omitidas (Qt no disponible), sin fallos. Cuatro DOCX reales: T56 506, T57 464, T58 761, T59 495 fragmentos de texto. No se incluyen los documentos. Validar en Windows importación múltiple PC y QR, búsqueda, filtros, edición, descarga, consulta, duplicados, eliminación y conservación de datos. Se mantiene la suite anterior y se incorpora smoke test de biblioteca en EXE. No se reejecutó el conjunto completo OMR.
-
-BLOCK 08B RC1 v0.8.1: 86 pruebas dirigidas, 81 correctas y 5 gráficas omitidas, 0 errores/fallos. Numeración: 645/645 identificadores en 5 PDF privados, S19 pregunta 38 alternativas duplicadas advertidas. 56 Word extraídos, 26.301 fragmentos. Sin material privado incluido. Qt/Windows y QR real pendientes.
-
-BLOCK 08C RC1 v0.8.3: batería histórica 241 pruebas, 190 correctas, 51 omitidas por falta de Qt, 0 errores. Tras últimos ajustes de caché/indicador/propuestas, suite de temas 22 pruebas (19 correctas, 3 omitidas), compileall OK. Evaluación privada: 56 Word, 26.301 fragmentos, 27.004 pasajes de búsqueda; 645 preguntas y reservas de S19, S20, S21, S22 y S24 respondido, usando sus solucionarios oficiales. 23 coincidencias textuales fuertes, 12 clasificaciones temáticas fuertes, 454 con propuestas no confirmadas, 155 sin información suficiente y 1 con errata pendiente de revisión. Es una medida de cobertura y estado del algoritmo, no una tasa de precisión validada por experto. Para evaluar S20 se eliminó exclusivamente en la copia de prueba el encabezado «Simulacro 20, respuestas correctas», no admitido por el importador anterior; sus letras no se modificaron. No se toca el lector óptico ni de solucionarios. No se incluyen documentos ni resultados privados en el paquete. Validar Windows y asociaciones manualmente. Qt no disponible localmente.
+Real corpus: 4 topics, 2226 fragments, 703 semantic windows, 107 questions and keys. Lexical baseline: 103 linked (93 topic, 10 strong), 3 review, 1 missing. Not a real E5 evaluation.

@@ -27,6 +27,8 @@ def smoke_test(report):
         from agora import omr
         from agora.storage import Storage
         from agora.ui import MainWindow
+        from agora.semantic import smoke
+        smoke()  # actual model packaged in the frozen EXE, not a mock
         app = create_app()
         with TemporaryDirectory() as folder:
             w = MainWindow(Storage(folder))
@@ -129,7 +131,7 @@ def smoke_test(report):
             w.go('home')
             w.close()
             app.processEvents()
-        report.write_text('OK\nNumPy '+np.__version__+'\nOpenCV '+cv.__version__+'\nQt, ventana, OMR círculos y cuadrados, OCR local, PNG y PDF: OK\n', encoding='utf-8')
+        report.write_text('OK\nNumPy '+np.__version__+'\nOpenCV '+cv.__version__+'\nQt, ventana, OMR círculos y cuadrados, OCR local, PNG, PDF y motor semántico E5: OK\n', encoding='utf-8')
         return 0
     except Exception:
         report.write_text(traceback.format_exc(), encoding='utf-8')
