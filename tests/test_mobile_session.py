@@ -13,7 +13,7 @@ class MobileSessionTests(unittest.TestCase):
         req=Request(self.url+'batch',data=b''.join(data for _,data in files),headers={'X-Destination':token,'X-Files':quote(json.dumps([[n,len(d)] for n,d in files]))})
         with urlopen(req,timeout=3) as r: return r.status
     def test_reuse_across_destinations_and_countdown(self):
-        deadline=self.s.deadline
+        self.status(); deadline=self.s.deadline
         self.s.set_route(('one','Respuestas',('.jpg',),20))
         self.assertEqual(self.status()['token'],'one')
         self.assertEqual(self.send('one',[('a.jpg',b'abc'),('b.jpg',b'def')]),200)
@@ -44,6 +44,7 @@ class MobileSessionTests(unittest.TestCase):
         self.assertEqual(e.exception.code,410)
     def test_changed_destination_while_uploading(self):
         import http.client, threading
+        self.status()
         self.s.set_route(('one','Respuestas',('.jpg',),20))
         c=http.client.HTTPConnection('127.0.0.1',self.s.server.server_port,timeout=4)
         try:
@@ -60,3 +61,19 @@ class MobileSessionTests(unittest.TestCase):
         v=self.status(); self.assertEqual(v['state'],'disconnected'); self.assertEqual(v['remaining'],0); self.assertIsNone(v['token'])
         with self.assertRaises(HTTPError) as e: self.send('one',[('a.jpg',b'a')])
         self.assertEqual(e.exception.code,410); self.assertTrue(self.s.items.empty())
+
+    def test_wait_does_not_consume_connected_time(self):
+        self.s.set_route(('one','Respuestas',('.jpg',),20))
+        self.assertIsNone(self.s.deadline); self.assertEqual(self.s.status()['state'],'waiting')
+        time.sleep(.15); self.assertEqual(self.s.remaining(),900)
+        with self.assertRaises(HTTPError) as e: self.send('one',[('a.jpg',b'a')])
+        self.assertEqual(e.exception.code,409)
+        state=self.status(); self.assertEqual(state['state'],'active'); self.assertGreater(state['remaining'],899)
+        deadline=self.s.deadline; self.status(); self.assertEqual(self.s.deadline,deadline)
+
+    def test_wait_can_expire_without_starting_connected_clock(self):
+        self.s.wait_deadline=time.monotonic()-1
+        self.assertEqual(self.status()['state'],'expired'); self.assertIsNone(self.s.deadline)
+
+    def test_cancel_before_connection_cannot_restart(self):
+        self.s.retire(); self.assertEqual(self.status()['state'],'disconnected'); self.assertIsNone(self.s.deadline)

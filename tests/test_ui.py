@@ -511,6 +511,10 @@ class UITests(unittest.TestCase):
             try:
                 with patch('agora.import_ui.local_addresses',return_value=['127.0.0.1']): dlg.mobile()
                 url=conn.session.url('127.0.0.1')
+                self.assertIsNone(conn.session.deadline)
+                conn.poll(); self.assertIn('Esperando',w.mobile_status.text())
+                with urlopen(url+'status',timeout=3) as r: self.assertEqual(json.load(r)['state'],'active')
+                conn.poll(); self.assertFalse(w.mobile_stop.isHidden()); self.assertIn('Móvil conectado',w.mobile_status.text()); self.assertIn('Móvil conectado',dlg.connection_status.text())
                 def send(name):
                     conn.update_route(); token=conn.session.status()['token']; self.assertTrue(token)
                     req=Request(url+'batch',data=b'abc',headers={'X-Destination':token,'X-Files':quote(json.dumps([[name,3]]))})
