@@ -520,3 +520,7 @@ FIX09 / v0.8.12
 - test_topic_fix09.py: 10 incluidas en las 59 anteriores; pregunta 81 con temario sintético, otras disciplinas, ambigüedad, negativos, diagnóstico persistente.
 - compileall: correcto. Batería completa no terminada por límite de ejecución. Windows e inferencia real pendientes del workflow.
 - Validación del usuario: actualizar temas, comprobar pregunta 81 y restantes, inspeccionar diagnóstico tras reiniciar, comprobar asociaciones reales, conservar datos y vista.
+
+## v0.8.13 — BLOCK 08C FIX09A (corrección de compilación)
+
+La compilación 111 del FIX09 se detuvo porque Chocolatey no encontró el paquete fijado de Tesseract. El workflow descarga ahora directamente el instalador Windows de la publicación de Tesseract en GitHub, con tres intentos y una versión de respaldo (5.5.0.20241111). Ambos instaladores se verifican por SHA-256 antes de ejecutar; una discrepancia cancela la compilación. Los valores publicados se consultaron en https://community.chocolatey.org/packages/tesseract y https://community.chocolatey.org/packages/tesseract/5.5.0.20241111. Se verifica la disponibilidad de spa y eng y se mantienen las pruebas previas de OCR, inferencia real y EXE. No cambia la clasificación, el diagnóstico, el modelo, la UI ni los datos del FIX09. Validación local estática; instalación y compilación Windows pendientes de GitHub.

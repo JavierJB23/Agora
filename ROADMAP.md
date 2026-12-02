@@ -189,3 +189,7 @@ FIX07: 22 preguntas sin tema, una recuperada. Se añade motor neuronal multiling
 
 ### FIX09 — v0.8.12 (en validación)
 Recuperación centrada en la solución oficial, contraste semántico independiente y diagnóstico persistente. No avanzar a BLOCK 09 hasta validar cobertura y precisión temática con temarios reales diversos. No forzar asignaciones ambiguas.
+
+## v0.8.13 — BLOCK 08C FIX09A (corrección de compilación)
+
+La compilación 111 del FIX09 se detuvo porque Chocolatey no encontró el paquete fijado de Tesseract. El workflow descarga ahora directamente el instalador Windows de la publicación de Tesseract en GitHub, con tres intentos y una versión de respaldo (5.5.0.20241111). Ambos instaladores se verifican por SHA-256 antes de ejecutar; una discrepancia cancela la compilación. Los valores publicados se consultaron en https://community.chocolatey.org/packages/tesseract y https://community.chocolatey.org/packages/tesseract/5.5.0.20241111. Se verifica la disponibilidad de spa y eng y se mantienen las pruebas previas de OCR, inferencia real y EXE. No cambia la clasificación, el diagnóstico, el modelo, la UI ni los datos del FIX09. Validación local estática; instalación y compilación Windows pendientes de GitHub.

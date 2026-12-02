@@ -450,3 +450,7 @@ Validación pendiente: compilación e inferencia real Windows, cobertura y preci
 - Compilar mediante el workflow Windows incluido; pulsar Actualizar temas y comprobar Diagnóstico de lectura. El modelo se obtiene durante la compilación, no en el equipo del usuario.
 
 Validación local: 67 pruebas dirigidas superadas, 2 omitidas por falta de Qt. La batería general no finalizó dentro del límite de ejecución (se detuvo en el lector de plantillas). No se ejecutó MiniLM real ni el EXE Windows en este entorno. La pregunta 81 se probó con pasajes sintéticos: queda pendiente validar la biblioteca real y la precisión global.
+
+## v0.8.13 — BLOCK 08C FIX09A (corrección de compilación)
+
+La compilación 111 del FIX09 se detuvo porque Chocolatey no encontró el paquete fijado de Tesseract. El workflow descarga ahora directamente el instalador Windows de la publicación de Tesseract en GitHub, con tres intentos y una versión de respaldo (5.5.0.20241111). Ambos instaladores se verifican por SHA-256 antes de ejecutar; una discrepancia cancela la compilación. Los valores publicados se consultaron en https://community.chocolatey.org/packages/tesseract y https://community.chocolatey.org/packages/tesseract/5.5.0.20241111. Se verifica la disponibilidad de spa y eng y se mantienen las pruebas previas de OCR, inferencia real y EXE. No cambia la clasificación, el diagnóstico, el modelo, la UI ni los datos del FIX09. Validación local estática; instalación y compilación Windows pendientes de GitHub.
