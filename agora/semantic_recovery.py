@@ -141,12 +141,52 @@ class SemanticRecovery:
             ranked=sorted(best.items(),key=lambda x:(-x[1][0],x[0]))
             if len(ranked)<2: return previous
             tid,(score,combined,subject,a,body)=ranked[0]; margin=score-ranked[1][1][0]
-            reason=f'MiniLM: similitud {score:.3f}; margen {margin:.3f}; candidato {self.index.names[tid]}.'
+            reason='MiniLM: '+ '; '.join(f'{self.index.names[t]} (conjunto {v[0]:.3f}, enunciado {v[2]:.3f}, solución {v[3]:.3f})' for t,v in ranked[:3])+f'; margen {margin:.3f}.'
             # Conservative thresholds, not calibrated probabilities. A second
             # signal is required: lexical anchor or very strong paraphrase.
             anchors={g for g in lexical_grams(stem+' '+answer)&lexical_grams(body) if len(g)==1}
             corroborated=bool(anchors) or (combined>=.78 and subject>=.60 and margin>=.12)
             if score<.59 or combined<.60 or margin<.075 or not corroborated or ((neg or generic) and subject<.65):
+                # An exact, discriminative answer can be lost when a short
+                # answer is embedded together with a long question. Rank its
+                # channel independently, then require semantic subject support.
+                if answer:
+                    from .answer_topic_recovery import answer_evidence
+                    evidence=answer_evidence(self.index,q,solution)
+                    if len(evidence)==1:
+                        atid,(refs,roots,distinct,ref,chunk)=next(iter(evidence.items()))
+                        own=[i for i,(t,_) in enumerate(self.rows) if t==atid]
+                        other=[i for i,(t,_) in enumerate(self.rows) if t!=atid]
+                        # Compare answer and question channels at topic level;
+                        # the nearest answer passage need not contain the stem.
+                        if own and other:
+                            av=float(scores[own,2].max()); ar=float(scores[other,2].max())
+                            sv=float(scores[own,1].max()); sr=float(scores[other,1].max())
+                            reason+=f' Solución específica: {self.index.names[atid]}, similitud {av:.3f}/{ar:.3f}, enunciado {sv:.3f}/{sr:.3f}, {refs} fragmentos.'
+                            # No recovery on an isolated mention or if the
+                            # question itself points distinctly elsewhere.
+                            if (refs>=2 or len(roots)>=2) and av>=.54 and av-ar>=.08 and sv>=.38 and sv>=sr-.035:
+                                from .topic_classifier import Candidate
+                                c=Candidate(atid,self.index.names[atid],ref,chunk,av,False,len(roots),0,False,1.)
+                                return Match('topic',(c,),reason+' Vínculo por solución específica y contexto semántico.')
+                # Two independent channels may agree even if the combined
+                # ranking misses the original large margin. Require local
+                # lexical corroboration from BOTH sides, not just common words.
+                if answer:
+                    own=[i for i,(t,_) in enumerate(self.rows) if t==tid]
+                    other=[i for i,(t,_) in enumerate(self.rows) if t!=tid]
+                    sg={g for g in lexical_grams(stem)&lexical_grams(body) if len(g)==1}
+                    ag={g for g in lexical_grams(answer)&lexical_grams(body) if len(g)==1}
+                    distinct_s={g for g in sg-ag if self.index.lexical_df[g]==1}
+                    distinct_a={g for g in ag-sg if self.index.lexical_df[g]==1}
+                    if own and other and distinct_s and distinct_a:
+                        sm=float(scores[own,1].max()-scores[other,1].max())
+                        am=float(scores[own,2].max()-scores[other,2].max())
+                        reason+=f' Contraste independiente: enunciado {sm:.3f}, solución {am:.3f}.'
+                        if score>=.53 and combined>=.54 and margin>=.035 and subject>=.43 and a>=.43 and sm>=.025 and am>=.025:
+                            from .topic_classifier import Candidate
+                            c=Candidate(tid,self.index.names[tid],'',body,score,False,len(sg|ag),0,False,0)
+                            return Match('topic',(c,),reason+' Vínculo por convergencia de enunciado y solución.')
                 return Match(previous.state,previous.candidates,reason+' Evidencia insuficiente.')
             cand=self.index.topic_candidate(tid,q,q.options[solution],score)
             if cand is None:

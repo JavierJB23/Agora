@@ -119,6 +119,9 @@ class TopicIndex:
                     local=self._passage_recovery(q,solution,Match('review'))
                     if local.state=='topic' and local.candidates[0].answer_coverage>=.99:
                         result=local
+            if result.state not in ('strong','topic'):
+                from .answer_topic_recovery import recover
+                result=recover(self,q,solution,result)
             if result.state not in ('strong','topic') and self.semantic is not None:
                 result=self.semantic.find(q,solution,result)
             self.results[key]=result
@@ -478,7 +481,7 @@ def get_index(storage,state=None,ids=None):
 
 def signature(payload,state):
     from .topic_progress import source_identity
-    return sha256(json.dumps(['08C11-classification',state,source_identity(payload),payload.get('key'),(payload.get('config') or {}).get('name')],ensure_ascii=False).encode()).hexdigest()
+    return sha256(json.dumps(['08C12-classification',state,source_identity(payload),payload.get('key'),(payload.get('config') or {}).get('name')],ensure_ascii=False).encode()).hexdigest()
 
 
 def exclusion_identity(payload,number):
@@ -510,14 +513,26 @@ def sync_attempt(storage,aid,state=None,idx=None,force=False,progress=None):
     if progress: progress(payload['config']['name'],0,len(key))
     idx=get_index(storage,state,scope.ids) if scope.ids is not None else (idx or get_index(storage,state))
     if idx.semantic is not None: idx.semantic.progress=progress
+    reasons={}
     for i,solution in enumerate(key):
         if progress and i%15==0: progress(payload['config']['name'],i,len(key))
         n=config.number(i)
-        if n in links or excluded.get(n)==exclusion_identity(payload,n) or solution not in config.letters: continue
+        if n in links or solution not in config.letters: continue
+        if excluded.get(n)==exclusion_identity(payload,n):
+            reasons[n]='Vínculo excluido manualmente.'; continue
         m=idx.find(qs.get(n),solution)
         if m.state in ('strong','topic'):
             c=m.candidates[0]; links[n]=dict(topic_id=c.topic_id,topic_name=c.topic_name,reference='',method='classified',answer=solution)
+        else:
+            reasons[n]=m.reason or 'Evidencia insuficiente para distinguir el tema.'
+            if m.candidates:
+                reasons[n]+=' Candidatos léxicos: '+', '.join(c.topic_name for c in m.candidates[:3])+'.'
+            if idx.semantic is not None:
+                from .semantic_recovery import status
+                if 'no disponible' in status() or 'no incluido' in status(): reasons[n]+=' '+status()
     storage.replace_topic_links(aid,links)
+    from .classification_log import write
+    write(storage,aid,sig,reasons)
     with storage.connection() as db: db.execute('INSERT INTO topic_link_runs VALUES (?,?) ON CONFLICT(attempt_id) DO UPDATE SET signature=excluded.signature',(aid,sig))
     return len(links)
 
@@ -586,15 +601,11 @@ def classification_diagnostics(storage):
                 pending=[r.number for r in evaluable if r.number not in linked]
                 if pending:
                     lines.append('Preguntas sin tema: '+', '.join(pending))
-                    # Show actual rejection reasons only from the last in-memory run.
-                    cached=_CACHE.get((str(storage.path),library_state(storage),None if scope.ids is None else tuple(sorted(scope.ids))))
-                    if cached is not None:
-                        for n in pending:
-                            q=by_number.get(n)
-                            if q is None: continue
-                            r=next((r for r in evaluable if r.number==n),None)
-                            m=cached.results.get((q.stem,tuple(q.options.items()),q.review,r.solution)) if r else None
-                            if m and m.reason: lines.append(f'Pregunta {n}: {m.reason}')
+                    from .classification_log import read
+                    reasons=read(storage,a.id,signature(p,library_state(storage)))
+                    if not reasons: lines.append('Sin diagnóstico reciente; pulsa Actualizar temas para recalcular.')
+                    for n in pending:
+                        if n in reasons: lines.append(f'Pregunta {n}: {reasons[n]}')
             if scope.blocked: lines.append('No se asignan temas automáticos hasta resolver estas incidencias. Se conservan los vínculos manuales.')
         except Exception as e: lines.append('No se pudo leer el documento archivado: '+str(e))
     return '\n'.join(lines)
