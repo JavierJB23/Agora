@@ -1,7 +1,7 @@
 """Result consultation and progress dashboard; no mutation of the saved attempt."""
-from PySide6.QtCore import Qt, QRectF, QPointF
+from PySide6.QtCore import Qt, QRectF, QPointF, QTimer, QVariantAnimation, QEasingCurve, QAbstractAnimation
 from PySide6.QtGui import QPainter, QColor, QPen, QFont, QPainterPath
-from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QGridLayout,QFrame,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QSizePolicy,QApplication,QInputDialog,QMessageBox,QTextBrowser)
+from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QGridLayout,QFrame,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QSizePolicy,QApplication,QInputDialog,QMessageBox,QTextBrowser,QScrollArea)
 from .controls import SafeComboBox
 from .review import item_for, items_for, question_html
 from .grading import format_number
@@ -91,6 +91,46 @@ def across_attempts(storage,pairs):
         items.append(item_for(a.config,r,a.originals,cache[a.id]))
     return items
 
+class TopicSection(QWidget):
+    """Expand in place without rebuilding the list or moving keyboard focus."""
+    def __init__(self, title, expanded, changed):
+        super().__init__(); self.title=title; self.expanded=expanded; self.changed=changed; self.populate=None
+        self.setSizePolicy(QSizePolicy.Policy.Preferred,QSizePolicy.Policy.Fixed)
+        root=QVBoxLayout(self); root.setContentsMargins(0,0,0,0); root.setSpacing(8)
+        self.header_row=QHBoxLayout(); root.addLayout(self.header_row)
+        self.header=action('',self.toggle,'softAction'); self.header.setStyleSheet('text-align:left;padding:12px 16px;font-weight:600;'); self.header_row.addWidget(self.header,1)
+        self.caption=text('','muted',True); root.addWidget(self.caption)
+        self.viewport=QScrollArea(); self.viewport.setFrameShape(QFrame.Shape.NoFrame); self.viewport.setWidgetResizable(False); self.viewport.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); self.viewport.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.viewport.setFocusPolicy(Qt.FocusPolicy.NoFocus); self.viewport.setFixedHeight(0)
+        self.content=QWidget(); self.body=QVBoxLayout(self.content); self.body.setContentsMargins(0,2,0,2); self.body.setSpacing(8); self.viewport.setWidget(self.content); root.addWidget(self.viewport); self.viewport.hide()
+        self.anim=QVariantAnimation(self); self.anim.setDuration(280); self.anim.setEasingCurve(QEasingCurve.Type.InOutCubic); self.anim.valueChanged.connect(self.set_height); self.anim.finished.connect(self.finished)
+        self.update_header()
+    def update_header(self): self.header.setText(('⌄  ' if self.expanded else '›  ')+self.title)
+    def set_height(self,value): self.viewport.setFixedHeight(max(0,int(value))); self.updateGeometry()
+    def target(self):
+        self.content.ensurePolished(); self.body.invalidate(); self.body.activate()
+        width=max(self.viewport.width(),self.body.minimumSize().width(),1)
+        height=max(1,self.body.minimumSize().height(),self.body.sizeHint().height(),self.body.heightForWidth(width))
+        self.content.resize(width,height); return height+2
+    def toggle(self):
+        self.expanded=not self.expanded; self.changed(self.expanded); self.update_header(); self.anim.stop()
+        start=self.viewport.height() if self.viewport.isVisible() else 0
+        if self.expanded and self.populate: self.populate(); self.populate=None
+        self.viewport.show(); self.anim.setStartValue(start); self.anim.setEndValue(self.target() if self.expanded else 0); self.anim.start()
+    def finished(self):
+        if self.expanded: self.set_height(self.target())
+        else: self.set_height(0); self.viewport.hide()
+    def sync(self):
+        if self.expanded and self.anim.state()!=QAbstractAnimation.State.Running:
+            if self.populate: self.populate(); self.populate=None
+            self.viewport.show(); self.set_height(self.target())
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        if self.expanded: QTimer.singleShot(0,self.sync)
+    def showEvent(self,event):
+        super().showEvent(event)
+        if self.expanded: QTimer.singleShot(0,self.sync)
+
 class ReviewPage(QWidget):
     def __init__(self,window):
         super().__init__(); self.window_ref=window; self.storage=window.storage; self.root=QVBoxLayout(self); self.root.setContentsMargins(0,0,0,0); self.root.setSpacing(14); self.selected=None; self.last_query=''; self.view='exam'; self.topic_query=''; self.expanded=set()
@@ -141,7 +181,10 @@ class ReviewPage(QWidget):
         except Exception as e: self.items.addWidget(text('No se pudo actualizar la clasificación: '+str(e),'muted',True))
         entries=TopicLibrary(self.storage).entries(sort='number'); groups=review_groups(attempts,self.storage.topic_links()); query=self.search.text(); mode=self.topic_filter.currentData()
         self.recovery_notice(attempts)
-        self.items.addWidget(text('Clasificación automática por contenido. Las preguntas dudosas quedan sin tema vinculado.','muted',True))
+        total=sum(len(v) for v in groups.values()); unknown=len(groups.get('',[]))
+        self.items.addWidget(text(f'Clasificación automática por contenido · {total-unknown}/{total} preguntas evaluables vinculadas · {unknown} sin tema. Las preguntas dudosas quedan sin tema vinculado.','muted',True))
+        incomplete=[t['name'] for t in entries if t.get('status') in ('pending','partial')]
+        if incomplete: self.items.addWidget(text('Temas con texto pendiente o parcial: '+', '.join(incomplete)+'. Comprueba los documentos en Mi temario.','muted',True))
         entries=entries+[dict(id='',name='Sin tema vinculado',number='',category='')]
         visible=False
         for t in entries:
@@ -149,23 +192,25 @@ class ReviewPage(QWidget):
             name=t['name']; title=(f"Tema {t['number']} · " if t['number'] and not (name.lower()=='tema '+t['number'].lower() or name.lower().startswith('tema '+t['number'].lower()+' ')) else '')+name
             if not matches(query,title,t.get('number',''),t.get('category','')): continue
             if not tid and not rows: continue
-            visible=True; p=panel(self.items); h=QHBoxLayout()
+            visible=True; p=panel(self.items)
             counts=[sum(r.status==status for a,r in rows) for status in ('Acierto','Error','En blanco')]
             caption=f'{len(rows)} preguntas · {len({a.id for a,r in rows})} simulacros · {counts[0]} aciertos · {counts[1]} errores · {counts[2]} blancos'
-            b=action(('⌄  ' if tid in self.expanded else '›  ')+title,lambda checked=False,k=tid:self.toggle_topic(k),'softAction'); b.setStyleSheet('text-align:left;padding:12px 16px;font-weight:600;'); h.addWidget(b,1)
-            if tid: h.addWidget(action('Renombrar',lambda checked=False,x=t:self.rename_topic(x),'softAction'))
-            p.addLayout(h); p.addWidget(text(caption,'muted',True))
-            if tid not in self.expanded: continue
-            headers=['Simulacro','Pregunta','Resultado','Ver respuesta']
-            table=QTableWidget(len(shown),len(headers)); table.setHorizontalHeaderLabels(headers); table.verticalHeader().hide(); table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); table.setAlternatingRowColors(True); table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); table.verticalHeader().setDefaultSectionSize(40); table.setMinimumHeight(min(400,60+40*len(shown)))
-            for i,(a,r) in enumerate(shown):
-                for j,v in enumerate((a.config.name,r.number,r.status)):
-                    item=QTableWidgetItem(v); item.setToolTip(v)
-                    if j==2 and r.status in ('Acierto','Error'): item.setForeground(QColor('#30764D' if r.status=='Acierto' else '#A13952'))
-                    table.setItem(i,j,item)
-                table.setCellWidget(i,len(headers)-1,action('Ver respuesta',lambda checked=False,rs=shown,start=i,t=title:self.open_topic_question(rs,start,t),'softAction'))
-            p.addWidget(table)
-            if not shown: p.addWidget(text('No hay preguntas de esta categoría.','muted'))
+            section=TopicSection(title,tid in self.expanded,lambda expanded,k=tid:self.toggle_topic(k,expanded)); p.addWidget(section)
+            if tid: section.header_row.addWidget(action('Renombrar',lambda checked=False,x=t:self.rename_topic(x),'softAction'))
+            section.caption.setText(caption+(f' · {len(shown)} visibles' if mode is not None else ''))
+            def populate(section=section,shown=shown,title=title):
+                quick=action('Ver preguntas',lambda checked=False,rs=shown,t=title:self.open_topic_question(rs,0,t),'primary'); quick.setEnabled(bool(shown)); section.body.addWidget(quick,0,ALIGN.AlignLeft)
+                headers=['Simulacro','Pregunta','Resultado','Ver respuesta']
+                table=QTableWidget(len(shown),len(headers)); table.setHorizontalHeaderLabels(headers); table.verticalHeader().hide(); table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); table.setAlternatingRowColors(True); table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); table.verticalHeader().setDefaultSectionSize(40); table.setFixedHeight(min(400,60+40*len(shown)))
+                for i,(a,r) in enumerate(shown):
+                    for j,v in enumerate((a.config.name,r.number,r.status)):
+                        item=QTableWidgetItem(v); item.setToolTip(v)
+                        if j==2 and r.status in ('Acierto','Error'): item.setForeground(QColor('#30764D' if r.status=='Acierto' else '#A13952'))
+                        table.setItem(i,j,item)
+                    table.setCellWidget(i,len(headers)-1,action('Ver respuesta',lambda checked=False,rs=shown,start=i,t=title:self.open_topic_question(rs,start,t),'softAction'))
+                if shown: section.body.addWidget(table)
+                else: table.deleteLater(); section.body.addWidget(text('No hay preguntas de esta categoría.','muted'))
+            section.populate=populate; section.sync()
         if not visible: self.items.addWidget(text('No hay temas que coincidan.','muted'))
     def recovery_notice(self,attempts):
         from .questionnaire_recovery import missing_questionnaires
@@ -181,10 +226,9 @@ class ReviewPage(QWidget):
         message=f'{len(recovered)} simulacro(s) con enunciados recuperados.'
         if skipped: message+='\n\nNo recuperados (añade los enunciados manualmente):\n'+'\n'.join(name+': '+reason for name,reason in skipped[:10])
         QMessageBox.information(self,'Recuperación de enunciados',message); self.refresh_list()
-    def toggle_topic(self,tid):
-        if tid in self.expanded: self.expanded.remove(tid)
-        else: self.expanded.add(tid)
-        self.refresh_list()
+    def toggle_topic(self,tid,expanded):
+        if expanded: self.expanded.add(tid)
+        else: self.expanded.discard(tid)
     def rename_topic(self,t):
         from .topics import TopicLibrary
         name,ok=QInputDialog.getText(self,'Renombrar tema','Nombre:',text=t['name'])

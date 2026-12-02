@@ -15,11 +15,30 @@ from .questionnaires import QuestionnaireLibrary
 
 STOP=set('a al algo algunas algunos ante como con contra cual cuales cuando de del desde donde durante e el ella ellas ellos en entre era es esa esas ese eso esos esta estaba estas este esto estos ha han hasta hay la las le les lo los mas me mi mientras muy ni no nos o otra otras otro otros para pero por porque que quien se segun ser si sido sin sobre son su sus te toda todas todo todos tras tu un una unas uno unos y ya siguiente siguientes respecto relacion correcta incorrecta verdadero falsa falso senale senalar indique indicar pregunta respuesta respuestas opcion opciones afirma afirmacion afirmaciones refiere considera puede pueden trata caso casos'.split())
 
-def words(s): return re.findall(r'[a-z0-9]+',normalize(s))
+def words(s):
+    # Repair discretionary PDF line-break hyphenation and invisible soft hyphens.
+    s=re.sub(r'(?<=[^\W\d_])[-\u2010]\s*\n\s*(?=[^\W\d_])','',str(s)).replace('\u00ad','')
+    return re.findall(r'[a-z0-9]+',normalize(s))
 def terms(s): return [w for w in words(s) if w not in STOP and (len(w)>2 or w.isdigit())]
 def concept_terms(s):
     # Light plural normalization, independent of subject and document names.
     return [intern(w[:-2] if len(w)>5 and w.endswith('es') else w[:-1] if len(w)>4 and w.endswith('s') else w) for w in terms(s)]
+
+def lexical_root(w):
+    """Conservative Spanish morphology for retrieval, not a linguistic parser."""
+    for suffix in ('izaciones','izacion','amientos','amiento','imientos','imiento','aciones','acion','idades','idad','mente','ativos','ativas','ativo','ativa','icos','icas','ico','ica','ivos','ivas','ivo','iva','ados','adas','ado','ada','idos','idas','ido','ida'):
+        if w.endswith(suffix) and len(w)-len(suffix)>=4: return w[:-len(suffix)]
+    if len(w)>5 and w.endswith('es') and w[-3] not in 'aeiou': return w[:-2]
+    if len(w)>4 and w.endswith('s'): w=w[:-1]
+    if len(w)>4 and w[-1] in 'aoe': w=w[:-1]
+    return w
+
+def lexical_terms(s):
+    return [intern(lexical_root(w)) for w in terms(s) if not w.isdigit() and len(w)>=4]
+
+def lexical_grams(s):
+    w=lexical_terms(s)
+    return set((x,) for x in w)|set(zip(w,w[1:]))
 
 def concepts(s):
     w=concept_terms(s)
@@ -51,9 +70,9 @@ class Match:
 class TopicIndex:
     def __init__(self, fragments, names):
         self.names=names; self.results={}; self.docs=[]; self.postings=defaultdict(list); self.df=Counter()
-        self.topic_counts=defaultdict(Counter); self.topic_lengths=Counter(); self.topic_docs=defaultdict(list); self.concept_cache={}
+        self.topic_counts=defaultdict(Counter); self.topic_lengths=Counter(); self.topic_docs=defaultdict(list); self.concept_cache={}; self.lexical=defaultdict(Counter); self.lexical_df=Counter()
         for tid,ref,body in fragments:
-            self.topic_counts[tid].update(concepts(body)); self.topic_lengths[tid]+=len(concept_terms(body))
+            self.lexical[tid].update(lexical_grams(body)); self.topic_counts[tid].update(concepts(body)); self.topic_lengths[tid]+=len(concept_terms(body))
             # Keep original text and reference. Break very long PDF pages into overlapping excerpts.
             tokens=list(re.finditer(r'\S+',body))
             for i in range(0,len(tokens),90):
@@ -63,6 +82,7 @@ class TopicIndex:
                 n=len(self.docs); self.docs.append((tid,ref,chunk,bag,phrase(chunk))); self.topic_docs[tid].append(n)
                 for term in bag: self.postings[term].append(n); self.df[term]+=1
                 if i+120>=len(tokens): break
+        for bag in self.lexical.values(): self.lexical_df.update(bag.keys())
         self.idf={t:log(1+(len(self.docs)-n+.5)/(n+.5)) for t,n in self.df.items()}
 
     def find(self,q,solution):
@@ -70,8 +90,62 @@ class TopicIndex:
         key=(q.stem,tuple(q.options.items()),q.review,solution)
         if key not in self.results:
             if len(self.results)>=4000: self.results.clear()
-            self.results[key]=self._find(q,solution)
+            result=self._find(q,solution)
+            # The legacy ranking can be dominated by a long distractor. Require
+            # actual evidence from the stem or official answer before accepting it.
+            if result.state in ('strong','topic') and result.candidates:
+                tid=result.candidates[0].topic_id
+                direct=lexical_grams(q.stem)|lexical_grams(q.options.get(solution,''))
+                raw=set(concepts(q.stem))|set(concepts(q.options.get(solution,'')))
+                if not any(self.lexical[tid][g] for g in direct) and not any(self.topic_counts[tid][g] for g in raw):
+                    result=Match('review',result.candidates,'Coincidencia solo con alternativas no oficiales.')
+            if result.state not in ('strong','topic'): result=self._lexical_fallback(q,solution,result)
+            self.results[key]=result
         return self.results[key]
+
+    def _lexical_fallback(self,q,solution,previous):
+        """Rank document-wide evidence, independently of exact passage boundaries.
+
+        Only recover uncertain cases with distinctive stem/official-answer evidence;
+        distractors may support a result but cannot determine it on their own.
+        """
+        if q.review or not q.stem.strip() or solution not in q.options or len(self.lexical)<2: return previous
+        answer=q.options[solution]; st=lexical_grams(q.stem); at=lexical_grams(answer)
+        if GENERIC.search(phrase(answer)): at=set()
+        opts=set().union(*(lexical_grams(v) for k,v in q.options.items() if k!=solution)) if q.options else set()
+        query=st|at
+        if len({g for g in query if len(g)==1})<2: return previous
+        N=len(self.lexical)
+        def weight(g):
+            df=self.lexical_df[g]
+            return (log(1+(N-df+.5)/(df+.5)) if df else 0)*(1.7 if len(g)==2 else 1)
+        def evidence(bag,gs): return sum(weight(g)*(1+.12*min(3,log(bag[g]))) for g in gs if bag[g])
+        scores=[]
+        for tid,bag in self.lexical.items():
+            direct=evidence(bag,st)+.85*evidence(bag,at-st)
+            auxiliary=min(direct*.20,.15*evidence(bag,opts-query))
+            scores.append((direct+auxiliary,tid,direct))
+        scores.sort(key=lambda x:(-x[0],x[1])); score,tid,direct=scores[0]; runner=scores[1][0]; bag=self.lexical[tid]
+        matched={g for g in query if bag[g]}; exclusive={g for g in matched if self.lexical_df[g]==1}; unigrams={g for g in matched if len(g)==1}
+        unique_words={g for g in exclusive if len(g)==1}; unique_phrase=any(len(g)==2 for g in exclusive)
+        denom=sum(weight(g) for g in query) or 1
+        coverage=sum(weight(g) for g in matched)/denom
+        # Unknown vocabulary counts against coverage as well; don't mistake a single
+        # shared word in a completely unrelated question for a confident match.
+        known_fraction=len(unigrams)/max(1,sum(len(g)==1 for g in query))
+        if not (len(unigrams)>=2 and len(unique_words)>=2 and (unique_phrase or len(unique_words)>=3)
+                and coverage>=.65 and known_fraction>=.50 and direct>=2.0
+                and score-runner>=max(.8,.32*score)):
+            return previous
+        # Candidate is internal evidence only; never persist or display its passage.
+        best=None; best_score=-1
+        for n in self.topic_docs[tid]:
+            _,ref,chunk,_,_=self.docs[n]; cg=lexical_grams(chunk)
+            local=sum(weight(g) for g in matched&cg)
+            if local>best_score:
+                best_score=local; best=Candidate(tid,self.names[tid],ref,chunk,score,False,len(st&cg),coverage,False,0)
+        if best is None or best_score<=0: return previous
+        return Match('topic',(best,)+tuple(c for c in previous.candidates if c.topic_id!=tid)[:4],'Tema identificado por contraste léxico del enunciado y la solución oficial.')
 
     def concept_weights(self,g):
         if g not in self.concept_cache:
@@ -122,8 +196,9 @@ class TopicIndex:
         return False
 
     def _find(self,q,solution):
+        if q is not None and solution not in q.options: return Match('review',reason='La solución oficial no aparece entre las alternativas importadas.')
         literal=self._passage_find(q,solution)
-        if q is None or q.review or not q.stem.strip() or solution not in q.options or len(self.topic_counts)<2:
+        if q is None or q.review or not q.stem.strip() or len(self.topic_counts)<2:
             return literal
         answer=q.options[solution]; stem,sa=self.concept_scores(q.stem); ans,aa=self.concept_scores(answer)
         opts=Counter(); oa=defaultdict(set)
@@ -236,7 +311,7 @@ def get_index(storage,state=None):
 
 def signature(payload,state):
     from .topic_progress import source_identity
-    return sha256(json.dumps(['08C7-classification',state,source_identity(payload),payload.get('key')],ensure_ascii=False).encode()).hexdigest()
+    return sha256(json.dumps(['08C8-classification',state,source_identity(payload),payload.get('key')],ensure_ascii=False).encode()).hexdigest()
 
 
 def exclusion_identity(payload,number):

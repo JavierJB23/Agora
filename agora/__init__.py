@@ -1,4 +1,4 @@
 """Ágora: asistente de estudio local."""
-VERSION = "0.8.7"
+VERSION = "0.8.8"
 BLOCK = "08C"
-BUILD_LABEL = "FIX04"
+BUILD_LABEL = "FIX05"

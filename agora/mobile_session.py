@@ -46,30 +46,36 @@ class MobileSession:
                     if not route or route[0]!=self.headers.get('X-Destination') or owner.receiving or owner.items.full(): self.reply(409,'El destino ha cambiado o Ágora está ocupado. Comprueba la pantalla y vuelve a enviar.'); return
                     owner.receiving=True
                 try:
-                    try:
-                        size=int(self.headers.get('Content-Length','0')); files=json.loads(unquote(self.headers.get('X-Files','')))
-                        if not isinstance(files,list) or not 1<=len(files)<=route[3] or not 0<size<=MAX_BYTES: raise ValueError()
-                        clean=[]
-                        for name,n in files:
-                            name=name.replace(chr(92),'/').split('/')[-1]
-                            if not name or len(name)>255 or Path(name).suffix.lower() not in route[2] or type(n)!=int or n<=0: raise ValueError()
-                            clean.append((name,n))
-                        if sum(n for _,n in clean)!=size: raise ValueError()
-                    except (ValueError,TypeError,AttributeError): self.reply(400,'Archivos no válidos para el destino seleccionado.'); return
-                    items=[]
-                    try:
-                        for name,n in clean:
-                            data=self.rfile.read(n)
-                            if len(data)!=n: self.reply(400,'Transferencia incompleta.'); return
-                            items.append((name,data))
-                    except OSError: return
-                    with owner.lock:
-                        if owner.remaining()<=0: self.reply(410,'Móvil desconectado' if owner.end_state=='disconnected' else 'Tiempo agotado'); return
-                        if owner.route!=route: self.reply(409,'El destino cambió durante el envío. Vuelve a enviar desde la pantalla correcta.'); return
-                        owner.items.put_nowait((route[0],items))
-                    self.reply(200,'Recibido')
+                    response=self.receive_batch(route)
                 finally:
+                    # Release the receiver BEFORE publishing the HTTP response.
+                    # The next status/upload can arrive immediately after the client
+                    # reads it; releasing in a finally after reply caused a race.
                     with owner.lock: owner.receiving=False
+                if response is not None: self.reply(*response)
+            def receive_batch(self,route):
+                try:
+                    size=int(self.headers.get('Content-Length','0')); files=json.loads(unquote(self.headers.get('X-Files','')))
+                    if not isinstance(files,list) or not 1<=len(files)<=route[3] or not 0<size<=MAX_BYTES: raise ValueError()
+                    clean=[]
+                    for name,n in files:
+                        name=name.replace(chr(92),'/').split('/')[-1]
+                        if not name or len(name)>255 or Path(name).suffix.lower() not in route[2] or type(n)!=int or n<=0: raise ValueError()
+                        clean.append((name,n))
+                    if sum(n for _,n in clean)!=size: raise ValueError()
+                except (ValueError,TypeError,AttributeError): return 400,'Archivos no válidos para el destino seleccionado.'
+                items=[]
+                try:
+                    for name,n in clean:
+                        data=self.rfile.read(n)
+                        if len(data)!=n: return 400,'Transferencia incompleta.'
+                        items.append((name,data))
+                except OSError: return None
+                with owner.lock:
+                    if owner.remaining()<=0: return 410,'Móvil desconectado' if owner.end_state=='disconnected' else 'Tiempo agotado'
+                    if owner.route!=route: return 409,'El destino cambió durante el envío. Vuelve a enviar desde la pantalla correcta.'
+                    owner.items.put_nowait((route[0],items))
+                return 200,'Recibido'
         self.server=ThreadingHTTPServer((host,0),Handler); self.server.daemon_threads=True
         self.thread=threading.Thread(target=self.server.serve_forever,kwargs={'poll_interval':.1},daemon=True); self.thread.start()
     def connect(self):
