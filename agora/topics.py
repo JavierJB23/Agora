@@ -31,7 +31,7 @@ def extract_topic(name,data):
     suffix=Path(name).suffix.lower()
     if suffix not in EXTENSIONS or not data or len(data)>MAX_BYTES:
         raise ValueError('Formato no admitido o archivo vacío/demasiado grande.')
-    parts=[]; size=0; missing=0; limited=False
+    parts=[]; size=0; missing=0; limited=False; recovered=0
     def add(ref,text):
         nonlocal size,limited
         text=(text or '').strip()
@@ -49,6 +49,16 @@ def extract_topic(name,data):
         for i,page in enumerate(doc.pages,1):
             try: value=page.extract_text() or ''
             except Exception: value=''
+            # Native text is preferred: PDF highlights/comments are separate
+            # annotation objects, not page text. Recover only image-dominated
+            # pages or pages with no meaningful text; retain any native text if OCR fails.
+            if len(re.findall(r'[^\W\d_]{2,}',value))<12:
+                try:
+                    from .topic_ocr import pdf_page_text
+                    ocr=pdf_page_text(data,i-1)
+                    if len(ocr)>len(value.strip())+20:
+                        value=ocr; recovered+=1
+                except Exception: pass
             if not add(f'Página {i}',value): missing+=1
             if limited: break
     elif suffix=='.docx':
@@ -65,12 +75,15 @@ def extract_topic(name,data):
             if limited: break
     else:
         from PIL import Image
-        with Image.open(BytesIO(data)) as im: im.verify()
-        return Extracted((),'pending','Imagen original conservada; extracción de texto pendiente.')
+        from .topic_ocr import printed_text
+        with Image.open(BytesIO(data)) as im: value=printed_text(im)
+        if not add('Imagen 1',value):
+            return Extracted((),'pending','Imagen original conservada; OCR sin texto fiable o motor no disponible.')
+        recovered+=1
     if not parts: return Extracted((),'pending','No se encontró texto seleccionable; puede requerir OCR.')
     if missing or limited:
-        return Extracted(tuple(parts),'partial',('Páginas sin texto: '+str(missing)+'. ' if missing else '')+('Límite de texto alcanzado.' if limited else ''))
-    return Extracted(tuple(parts),'ready')
+        return Extracted(tuple(parts),'partial',('Páginas sin texto: '+str(missing)+'. ' if missing else '')+('Límite de texto alcanzado. ' if limited else '')+(f'OCR local: {recovered} páginas/imágenes. ' if recovered else ''))
+    return Extracted(tuple(parts),'ready',f'OCR local: {recovered} páginas/imágenes; reconocimiento aproximado.' if recovered else '')
 
 
 def suggest_metadata(name,extracted):
@@ -153,3 +166,40 @@ class TopicLibrary:
             cur=db.execute('DELETE FROM study_topics WHERE id=?',(tid,))
             if cur.rowcount: db.execute('DELETE FROM attempt_topic_links WHERE topic_id=?',(tid,))
             return bool(cur.rowcount)
+
+
+def recover_incomplete_topics(storage):
+    """Retry archived incomplete or sparse PDF documents on explicit update.
+
+    Never erase existing usable text if recovery fails. Keep IDs and original bytes.
+    """
+    lib=TopicLibrary(storage); count=0
+    for entry in lib.entries():
+        tid=entry['id']
+        if Path(entry['filename']).suffix.lower()=='.docx': continue
+        old=lib.fragments(tid)
+        sparse=any(len(re.findall(r'[^\W\d_]{2,}',f.text))<12 for f in old)
+        if entry['status'] not in ('pending','partial') and not sparse: continue
+        try:
+            filename,data=lib.load(tid); result=extract_topic(filename,data)
+            by_ref={f.reference:f for f in old}
+            # Do not replace native text that was already readable. Recover
+            # missing pages and sparse text layers; never drop old fragments.
+            for f in result.fragments:
+                prev=by_ref.get(f.reference)
+                if prev is None or (len(re.findall(r'[^\W\d_]{2,}',prev.text))<12 and len(f.text)>len(prev.text)+20):
+                    by_ref[f.reference]=f
+            def order(f):
+                n=re.search(r'(\d+)$',f.reference)
+                return (int(n[1]) if n else 0,f.reference)
+            merged=sorted(by_ref.values(),key=order)
+            if sum(len(f.text) for f in merged)<=sum(len(f.text) for f in old): continue
+            if sum(len(f.text) for f in merged)>MAX_TEXT: continue
+            with storage.connection() as db:
+                db.execute('DELETE FROM study_fragments WHERE topic_id=?',(tid,))
+                db.executemany('INSERT INTO study_fragments VALUES (?,?,?,?)',[(tid,i,f.reference,f.text) for i,f in enumerate(merged,1)])
+                db.execute('UPDATE study_topics SET status=?,detail=?,updated=? WHERE id=?',(result.status,result.detail,storage.timestamp(),tid))
+            count+=1
+        except Exception:
+            continue
+    return count

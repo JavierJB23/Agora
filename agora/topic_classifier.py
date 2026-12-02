@@ -84,6 +84,12 @@ class TopicIndex:
                 if i+120>=len(tokens): break
         for bag in self.lexical.values(): self.lexical_df.update(bag.keys())
         self.idf={t:log(1+(len(self.docs)-n+.5)/(n+.5)) for t,n in self.df.items()}
+        # Reuse the existing inverted index instead of scanning the entire
+        # library again for every difficult question.
+        self.doc_positions={n:i for ids in self.topic_docs.values() for i,n in enumerate(ids)}
+        self.root_terms=defaultdict(set)
+        for t in self.postings:
+            if not t.isdigit(): self.root_terms[lexical_root(t)].add(t)
 
     def find(self,q,solution):
         if q is None: return self._find(q,solution)
@@ -101,6 +107,18 @@ class TopicIndex:
                 if not any(self.lexical[tid][g] for g in direct) and not any(self.topic_counts[tid][g] for g in raw):
                     result=Match('review',result.candidates,'Coincidencia solo con alternativas no oficiales.')
             if result.state not in ('strong','topic'): result=self._lexical_fallback(q,solution,result)
+            if result.state not in ('strong','topic'):
+                result=self._passage_recovery(q,solution,result)
+            elif result.candidates and not NEG.search(phrase(q.stem)) and not GENERIC.search(phrase(q.options.get(solution,''))):
+                answer=lexical_grams(q.options.get(solution,''))
+                tid=result.candidates[0].topic_id
+                if any(len(g)==2 for g in answer) and sum(bool(self.lexical[tid][g]) for g in answer)<.8*len(answer):
+                    # Cross-check a provisional link with incomplete official
+                    # answer coverage; only override on substantially stronger
+                    # direct local evidence, never merely a different title.
+                    local=self._passage_recovery(q,solution,Match('review'))
+                    if local.state=='topic' and local.candidates[0].answer_coverage>=.99:
+                        result=local
             self.results[key]=result
         return self.results[key]
 
@@ -158,6 +176,88 @@ class TopicIndex:
         candidate=self.topic_candidate(tid,q,q.options[solution],score)
         if candidate is None: return None
         return Match('topic',(candidate,), 'Tema identificado por evidencia textual contrastada dentro del ámbito declarado.')
+
+    def _passage_recovery(self,q,solution,previous):
+        """Independent local retrieval for short, indirect or paraphrased questions.
+
+        Use phrase/word evidence from the stem and official alternative in the
+        same passage. Require contrast across topics. No subject-specific rules,
+        no positive evidence from a declared scope or isolated distractor.
+        """
+        if q.review or not q.stem.strip() or solution not in q.options or not self.docs: return previous
+        negative=bool(NEG.search(phrase(q.stem)))
+        answer=q.options[solution]
+        generic=bool(GENERIC.search(phrase(answer)))
+        st=lexical_grams(q.stem); at=lexical_grams(answer) if not (negative or generic) else set()
+        # For a negative question the non-selected options may establish a shared
+        # subject, but only when both independently corroborate the stem.
+        other=[lexical_grams(v) for k,v in q.options.items() if k!=solution]
+        if negative and len(other)>=2:
+            shared=set.intersection(*other)
+            st=st|{g for g in shared if len(g)==2}
+        N=len(self.lexical)
+        def weight(g):
+            df=self.lexical_df[g]
+            return log(1+(N-df+.5)/(df+.5))*(2.2 if len(g)==2 else 1) if df else 0
+        query=st|at
+        # Only visit passages retrieved through at least one query token/root.
+        # Reuse raw-token postings so large unrelated libraries stay practical.
+        retrieved=set()
+        for g in query:
+            if len(g)==1:
+                for token in self.root_terms.get(g[0],()): retrieved.update(self.postings[token])
+        best={}
+        def consider(tid,ref,chunk,cg,penalty):
+            sh=st&cg; ah=at&cg; match=sh|ah
+            anchors={g for g in match if len(g)==1}
+            distinct={g for g in match if self.lexical_df[g]==1}
+            if len(anchors)<2: return
+            score=sum(weight(g) for g in sh)+.95*sum(weight(g) for g in ah-sh)
+            score+=.45*min(sum(weight(g) for g in sh),sum(weight(g) for g in ah))
+            # A full specific answer beside the subject is stronger than the
+            # same keywords scattered over multiple chapters. No bonus for
+            # generic letters, numeric answers, negatives, or an answer alone.
+            if sh and any(len(g)==2 for g in at&distinct) and at<=cg:
+                score+=.65*sum(weight(g) for g in at)
+            score*=penalty
+            if tid not in best or score>best[tid][0]:
+                best[tid]=(score,ref,chunk,sh,ah,anchors,distinct)
+        seen=set()
+        for n in sorted(retrieved):
+            tid,ref,chunk,_,_=self.docs[n]; cg=lexical_grams(chunk)
+            consider(tid,ref,chunk,cg,1.0)
+            # Word documents often put a heading, bullet, and definition in
+            # separate paragraphs. Preserve their local context without
+            # inventing a phrase across paragraph boundaries or topics.
+            if len(chunk.split())>=75: continue
+            ids=self.topic_docs[tid]; i=self.doc_positions[n]
+            for lo,hi in ((max(0,i-1),min(len(ids),i+2)),(i,min(len(ids),i+3))):
+                window=tuple(ids[lo:hi])
+                if len(window)<2 or window in seen: continue
+                seen.add(window)
+                pieces=[self.docs[k][2] for k in window]
+                if sum(len(p.split()) for p in pieces)>180: continue
+                # Combine evidence sets, not concatenated token sequences.
+                context=set().union(*(lexical_grams(p) for p in pieces))
+                consider(tid,ref,chunk,context,.88)
+        if not best: return previous
+        ranked=sorted(best,key=lambda t:(-best[t][0],t)); tid=ranked[0]
+        score,ref,chunk,sh,ah,anchors,distinct=best[tid]
+        runner=best[ranked[1]][0] if len(ranked)>1 else 0
+        # Co-occurrence of question subject and answer, or a specific phrase
+        # in the stem, with distinctive document evidence. For generic answers
+        # and negatives demand two stem anchors rather than the answer text.
+        specific=any(len(g)==2 for g in distinct)
+        both=bool(sh and ah) and len({g for g in sh|ah if len(g)==1})>=3
+        subject=any(len(g)==2 for g in sh&distinct) and len({g for g in sh if len(g)==1})>=2
+        # A rare answer may be a short proper noun, acronym, or named concept.
+        # Require it to occur alongside at least two stem words locally.
+        rare_answer=any(len(g)==1 and len(g[0])>=5 for g in ah&distinct) and len({g for g in sh if len(g)==1})>=2
+        if not (specific or rare_answer): return previous
+        if not (both or subject) or (negative or generic) and not subject: return previous
+        if score<3.0 or score-runner<max(1.0,.30*score): return previous
+        cand=Candidate(tid,self.names[tid],ref,chunk,score,False,len(anchors),len(sh)/max(1,len(st)),False,len(ah)/max(1,len(at)))
+        return Match('topic',(cand,)+tuple(c for c in previous.candidates if c.topic_id!=tid)[:4],'Tema identificado por coincidencia local de conceptos y contraste con otros temas.')
 
     def _lexical_fallback(self,q,solution,previous):
         """Rank document-wide evidence, independently of exact passage boundaries.
@@ -351,7 +451,7 @@ class TopicIndex:
 
 def library_state(storage):
     with storage.connection() as db:
-        rows=db.execute('SELECT id,digest,name,number,updated,status FROM study_topics ORDER BY id').fetchall()
+        rows=db.execute('SELECT t.id,t.digest,t.name,t.number,t.updated,t.status,(SELECT COALESCE(SUM(LENGTH(f.text)),0) FROM study_fragments f WHERE f.topic_id=t.id) FROM study_topics t ORDER BY t.id').fetchall()
     # Names are live in storage; changing a title also invalidates the search cache.
     return sha256(json.dumps(rows,ensure_ascii=False).encode()).hexdigest()
 
@@ -374,7 +474,7 @@ def get_index(storage,state=None,ids=None):
 
 def signature(payload,state):
     from .topic_progress import source_identity
-    return sha256(json.dumps(['08C9-classification',state,source_identity(payload),payload.get('key'),(payload.get('config') or {}).get('name')],ensure_ascii=False).encode()).hexdigest()
+    return sha256(json.dumps(['08C10-classification',state,source_identity(payload),payload.get('key'),(payload.get('config') or {}).get('name')],ensure_ascii=False).encode()).hexdigest()
 
 
 def exclusion_identity(payload,number):
@@ -430,12 +530,12 @@ def classification_diagnostics(storage):
     from .topic_scope import resolve_scope, topic_number
     from .topic_progress import EVALUABLE
     with storage.connection() as db:
-        rows=db.execute("SELECT t.name,t.number,t.filename,t.status,COUNT(f.ordinal),COALESCE(SUM(LENGTH(f.text)),0),COALESCE((SELECT SUBSTR(h.text,1,300) FROM study_fragments h WHERE h.topic_id=t.id ORDER BY h.ordinal LIMIT 1),'') FROM study_topics t LEFT JOIN study_fragments f ON f.topic_id=t.id GROUP BY t.id ORDER BY t.number,t.name").fetchall()
+        rows=db.execute("SELECT t.name,t.number,t.filename,t.status,t.detail,COUNT(f.ordinal),COALESCE(SUM(LENGTH(f.text)),0),COALESCE((SELECT SUBSTR(h.text,1,300) FROM study_fragments h WHERE h.topic_id=t.id ORDER BY h.ordinal LIMIT 1),'') FROM study_topics t LEFT JOIN study_fragments f ON f.topic_id=t.id GROUP BY t.id ORDER BY t.number,t.name").fetchall()
     lines=['LECTURA DEL TEMARIO']
-    for name,num,filename,status,fragments,size,heading in rows:
+    for name,num,filename,status,detail,fragments,size,heading in rows:
         n=topic_number(num,name,filename,heading)
         label=f'Tema {n} · ' if n is not None else ''
-        lines.append(f'{label}{name}: {fragments} fragmentos, {size:,} caracteres · '+{'ready':'Texto disponible','partial':'Texto parcial','pending':'Sin texto'}.get(status,status))
+        lines.append(f'{label}{name}: {fragments} fragmentos, {size:,} caracteres · '+{'ready':'Texto disponible','partial':'Texto parcial','pending':'Sin texto'}.get(status,status)+(f' · {detail}' if detail else ''))
     if not rows: lines.append('No hay temas guardados.')
     lines.extend(['','LECTURA DE SIMULACROS'])
     links=storage.topic_links()
@@ -470,6 +570,8 @@ def classification_diagnostics(storage):
                     elif r.solution not in q.options: causes['Letra oficial no disponible entre las alternativas']+=1
                     else: causes['Sin coincidencia suficientemente fiable o vínculo excluido']+=1
                 if causes: lines.append('Sin vincular: '+' · '.join(f'{name}: {n}' for name,n in causes.items()))
+                pending=[r.number for r in evaluable if r.number not in linked]
+                if pending: lines.append('Preguntas sin tema: '+', '.join(pending))
             if scope.blocked: lines.append('No se asignan temas automáticos hasta resolver estas incidencias. Se conservan los vínculos manuales.')
         except Exception as e: lines.append('No se pudo leer el documento archivado: '+str(e))
     return '\n'.join(lines)

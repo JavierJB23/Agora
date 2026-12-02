@@ -168,7 +168,10 @@ class ReviewPage(QWidget):
     def update_topics(self):
         from .topic_classifier import sync_all
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try: sync_all(self.storage,force=True)
+        try:
+            from .topics import recover_incomplete_topics
+            recover_incomplete_topics(self.storage)
+            sync_all(self.storage,force=True)
         except Exception as e: QMessageBox.warning(self,'Clasificación por temas',str(e))
         finally: QApplication.restoreOverrideCursor()
         self.refresh_list()
@@ -322,7 +325,10 @@ class ProgressPage(QWidget):
     def update_topics(self):
         from .topic_classifier import sync_all
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try: sync_all(self.storage,force=True)
+        try:
+            from .topics import recover_incomplete_topics
+            recover_incomplete_topics(self.storage)
+            sync_all(self.storage,force=True)
         except Exception as e: QMessageBox.warning(self,'Clasificación por temas',str(e))
         finally: QApplication.restoreOverrideCursor()
         self.refresh()
