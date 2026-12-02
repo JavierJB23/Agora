@@ -42,8 +42,12 @@ jobs:
           if (-not (Test-Path assets/ocr/tessdata/eng.traineddata)) { throw 'Faltan los datos OCR eng' }
           & ./assets/ocr/tesseract.exe --tessdata-dir "$PWD/assets/ocr/tessdata" --list-langs
           if ($LASTEXITCODE -ne 0) { throw 'El motor OCR no funciona' }
+      - name: Preparar modelo semántico multilingüe local
+        run: python scripts/fetch_semantic_v8.py
       - run: python -m unittest discover -s tests -v
-      - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name Agora --icon assets/logo.ico --add-data 'assets;assets' --hidden-import PySide6.QtSvg --hidden-import numpy._core._exceptions --collect-all pypdfium2 --collect-all pypdfium2_raw main.py
+      - name: Probar inferencia semántica real
+        run: python scripts/check_semantic_v8.py
+      - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name Agora --icon assets/logo.ico --add-data 'assets;assets' --hidden-import PySide6.QtSvg --hidden-import numpy._core._exceptions --collect-all pypdfium2 --collect-all pypdfium2_raw --collect-all onnxruntime --collect-all tokenizers main.py
       - name: Comprobar arranque del EXE y lector optico
         run: python scripts/check_exe.py dist/Agora.exe
       - uses: actions/upload-artifact@v4
