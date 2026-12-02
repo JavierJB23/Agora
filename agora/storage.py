@@ -320,8 +320,17 @@ class Storage:
             for aid,q,tid,name,ref,source,raw,method,answer in db.execute(query,args):
                 payload=json.loads(raw)
                 if json.loads(source)!=source_identity(payload): continue
-                # Automatic links are suspended, not erased, for a future revision.
-                if method != 'manual': continue
+                # Only explicit links and current classification-only links are exposed.
+                if method not in ('manual','classified'): continue
+                if method=='classified':
+                    from .grading import ExamConfig
+                    config=ExamConfig(**payload['config'])
+                    keys=payload.get('key',[])
+                    if q not in {config.number(i) for i in range(config.size)}: continue
+                    index=config.questions+int(q[1:])-1 if q.startswith('R') else int(q)-1
+                    if index>=len(keys) or keys[index]!=answer: continue
+                    if not db.execute('SELECT 1 FROM study_topics WHERE id=?',(tid,)).fetchone(): continue
+                    ref='' 
                 out.setdefault(aid,{})[q]={'topic_id':tid,'topic_name':name,'reference':ref,'method':method,'answer':answer}
         return out
 

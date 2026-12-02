@@ -102,7 +102,7 @@ class ReviewPage(QWidget):
         if self.view=='topic':
             h=QHBoxLayout(); self.topic_filter=SafeComboBox()
             for name,val in [('Todas',None),('Aciertos','Acierto'),('Errores','Error'),('En blanco','En blanco')]: self.topic_filter.addItem(name,val)
-            h.addWidget(self.topic_filter); self.root.addLayout(h); self.topic_filter.currentIndexChanged.connect(self.refresh_list)
+            h.addWidget(self.topic_filter); h.addWidget(action('Actualizar temas',self.update_topics,'softAction')); self.root.addLayout(h); self.topic_filter.currentIndexChanged.connect(self.refresh_list)
         self.items=QVBoxLayout(); self.root.addLayout(self.items); self.root.addStretch(); self.search.setText(self.last_query if self.view=='exam' else self.topic_query); self.refresh_list()
     def switch(self,view):
         if self.view=='exam': self.last_query=self.search.text()
@@ -125,12 +125,23 @@ class ReviewPage(QWidget):
     def open_result(self,a):
         self.last_query=self.search.text(); self.selected=a.id; clear(self.root); self.root.addWidget(action('‹ Volver a Repasar respuestas',self.build_list),0,ALIGN.AlignLeft); self.root.addWidget(text('Repasar respuestas','heading')); self.metric_buttons=result_summary(self.root,self,a.config,a.result,a.originals,questions=saved_questions(self.storage,a.id)); self.root.addStretch()
 
+    def update_topics(self):
+        from .topic_classifier import sync_all
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try: sync_all(self.storage,force=True)
+        except Exception as e: QMessageBox.warning(self,'Clasificación por temas',str(e))
+        finally: QApplication.restoreOverrideCursor()
+        self.refresh_list()
+
     def render_topic_list(self,attempts):
         from .topics import TopicLibrary
         from .topic_progress import review_groups
+        from .topic_classifier import sync_all
+        try: sync_all(self.storage)
+        except Exception as e: self.items.addWidget(text('No se pudo actualizar la clasificación: '+str(e),'muted',True))
         entries=TopicLibrary(self.storage).entries(sort='number'); groups=review_groups(attempts,self.storage.topic_links()); query=self.search.text(); mode=self.topic_filter.currentData()
         self.recovery_notice(attempts)
-        self.items.addWidget(text('La vinculación automática está desactivada. Solo se muestran asociaciones confirmadas anteriormente.','muted',True))
+        self.items.addWidget(text('Clasificación automática por contenido. Las preguntas dudosas quedan sin tema vinculado.','muted',True))
         entries=entries+[dict(id='',name='Sin tema vinculado',number='',category='')]
         visible=False
         for t in entries:
@@ -222,11 +233,11 @@ class ProgressPage(QWidget):
         for widget in (self.period,self.mode,self.group): filters.addWidget(widget,1); widget.currentIndexChanged.connect(self.refresh)
         self.search=search('Buscar simulacro…',self.refresh); filters.addWidget(self.search,2); l.addLayout(filters)
         perspective=QHBoxLayout(); self.perspective=SafeComboBox(); self.perspective.addItem('Por simulacro','attempt'); self.perspective.addItem('Por tema','topic'); perspective.addWidget(self.perspective,1)
-        self.topic_search=search('Buscar tema…',self.refresh); self.topic_search.hide(); perspective.addWidget(self.topic_search,2); perspective.addStretch(1); l.addLayout(perspective)
+        self.topic_search=search('Buscar tema…',self.refresh); self.topic_search.hide(); perspective.addWidget(self.topic_search,2); self.topic_update=action('Actualizar temas',self.update_topics,'softAction'); self.topic_update.hide(); perspective.addWidget(self.topic_update); perspective.addStretch(1); l.addLayout(perspective)
         self.body=QVBoxLayout(); l.addLayout(self.body); l.addStretch(); self.perspective.currentIndexChanged.connect(self.refresh)
     def refresh(self,*_):
         clear(self.body)
-        by_topic=self.perspective.currentData()=='topic'; self.topic_search.setVisible(by_topic); self.group.setVisible(not by_topic); self.search.setVisible(not by_topic)
+        by_topic=self.perspective.currentData()=='topic'; self.topic_search.setVisible(by_topic); self.topic_update.setVisible(by_topic); self.group.setVisible(not by_topic); self.search.setVisible(not by_topic)
         try:
             attempts=filter_attempts(completed_attempts(self.storage.attempts()),self.period.currentData(),self.mode.currentData(),'' if by_topic else self.search.text())
             if by_topic:
@@ -251,12 +262,22 @@ class ProgressPage(QWidget):
         dlg=QDialog(self); dlg.setWindowTitle('Repasar respuestas'); dlg.resize(820,440); l=QVBoxLayout(dlg); l.addWidget(action('‹ Volver',dlg.reject),0,ALIGN.AlignLeft)
         result_summary(l,dlg,a.config,a.result,a.originals,questions=saved_questions(self.storage,a.id)); l.addStretch(); dlg.exec()
 
+    def update_topics(self):
+        from .topic_classifier import sync_all
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try: sync_all(self.storage,force=True)
+        except Exception as e: QMessageBox.warning(self,'Clasificación por temas',str(e))
+        finally: QApplication.restoreOverrideCursor()
+        self.refresh()
+
     def render_topics(self,attempts):
+        from .topic_classifier import sync_all
+        sync_all(self.storage)
         linked=topic_responses(attempts,self.storage.topic_links()); total=sum(a.result.effective for a in attempts)
         from .topics import TopicLibrary
         entries={t['id']:t for t in TopicLibrary(self.storage).entries()}
         groups=[rows for rows in group_topics(linked) if matches(self.topic_search.text(),rows[-1].topic_name,'Tema '+entries.get(rows[-1].topic_id,{}).get('number',''))]
-        p=panel(self.body); p.addWidget(text('Progreso por tema','tileTitle')); p.addWidget(text('Vinculación automática desactivada. Solo se incluyen asociaciones confirmadas anteriormente.','muted',True)); p.addWidget(text(f'{len(linked)} de {total} respuestas evaluables vinculadas · {total-len(linked)} sin tema','muted',True))
+        p=panel(self.body); p.addWidget(text('Progreso por tema','tileTitle')); p.addWidget(text('Clasificación automática por contenido; no se generan explicaciones.','muted',True)); p.addWidget(text(f'{len(linked)} de {total} respuestas evaluables vinculadas · {total-len(linked)} sin tema','muted',True))
         if not linked:
             p.addWidget(text('Todavía no hay preguntas vinculadas a temas. Puedes seguir consultando todos los resultados por simulacro.','muted',True)); return
         if not groups:

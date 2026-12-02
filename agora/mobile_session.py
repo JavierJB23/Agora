@@ -26,7 +26,7 @@ def mobile_page():
 
 class MobileSession:
     def __init__(self,host='0.0.0.0',duration=900):
-        self.token=secrets.token_urlsafe(24); self.deadline=time.monotonic()+duration
+        self.token=secrets.token_urlsafe(24); self.duration=duration; self.deadline=None; self.wait_deadline=time.monotonic()+900
         self.lock=threading.Lock(); self.closed=threading.Event(); self.items=queue.Queue(maxsize=1)
         self.route=None; self.receiving=False; self.end_state=None; self.stop_lock=threading.Lock(); self.stopped=False; owner=self
         class Handler(BaseHTTPRequestHandler):
@@ -37,12 +37,12 @@ class MobileSession:
             def do_GET(self):
                 if self.path==f'/{owner.token}/': self.reply(200,mobile_page(),'text/html; charset=utf-8'); return
                 if self.path!=f'/{owner.token}/status': self.reply(404,'No disponible'); return
-                self.reply(200,json.dumps(owner.status()),'application/json; charset=utf-8')
+                owner.connect(); self.reply(200,json.dumps(owner.status()),'application/json; charset=utf-8')
             def do_POST(self):
                 if self.path!=f'/{owner.token}/batch': self.reply(404,'No disponible'); return
                 if owner.remaining()<=0: self.reply(410,'Móvil desconectado' if owner.end_state=='disconnected' else 'Tiempo agotado'); return
                 with owner.lock:
-                    route=owner.route
+                    route=owner.route if owner.deadline is not None else None
                     if not route or route[0]!=self.headers.get('X-Destination') or owner.receiving or owner.items.full(): self.reply(409,'El destino ha cambiado o Ágora está ocupado. Comprueba la pantalla y vuelve a enviar.'); return
                     owner.receiving=True
                 try:
@@ -72,11 +72,20 @@ class MobileSession:
                     with owner.lock: owner.receiving=False
         self.server=ThreadingHTTPServer((host,0),Handler); self.server.daemon_threads=True
         self.thread=threading.Thread(target=self.server.serve_forever,kwargs={'poll_interval':.1},daemon=True); self.thread.start()
-    def remaining(self): return 0 if self.closed.is_set() else max(0,self.deadline-time.monotonic())
+    def connect(self):
+        with self.lock:
+            if self.deadline is None and not self.closed.is_set() and time.monotonic()<self.wait_deadline:
+                self.deadline=time.monotonic()+self.duration
+    @property
+    def connected(self): return self.deadline is not None and not self.closed.is_set()
+    def remaining(self):
+        if self.closed.is_set(): return 0
+        if self.deadline is None: return self.duration if time.monotonic()<self.wait_deadline else 0
+        return max(0,self.deadline-time.monotonic())
     def status(self):
         with self.lock:
-            r=self.route; left=self.remaining(); ready=bool(r and left>0 and not self.receiving and self.items.empty())
-            state=self.end_state or ('expired' if not left else 'active')
+            r=self.route; left=self.remaining(); ready=bool(self.connected and r and left>0 and not self.receiving and self.items.empty())
+            state=self.end_state or ('expired' if not left else 'active' if self.connected else 'waiting')
             return dict(token=r[0] if ready else None,label=r[1] if ready else ('Procesando archivos…' if self.receiving or not self.items.empty() else 'Sin destino activo' if left else ''),extensions=list(r[2]) if r else [],max_files=r[3] if r else 1,remaining=left,state=state)
     def set_route(self,route):
         with self.lock: self.route=route
@@ -89,7 +98,7 @@ class MobileSession:
             while not self.items.empty():
                 try: self.items.get_nowait()
                 except queue.Empty: break
-        timer=threading.Timer(max(60,self.deadline-time.monotonic()+60),self.close); timer.daemon=True; timer.start()
+        timer=threading.Timer(60,self.close); timer.daemon=True; timer.start()
     def close(self):
         with self.stop_lock:
             if self.stopped: return

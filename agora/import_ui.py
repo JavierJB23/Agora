@@ -20,7 +20,12 @@ def centered_button(s,fn):
 
 class ImportDialog(QDialog):
     def __init__(self,parent,extensions=('.pdf','.docx'),multiple=False,max_files=2):
-        super().__init__(parent); self.setWindowTitle('Importar documento'); self.setAcceptDrops(True); self.extensions=extensions; self.item=None; self.items=[]; self.multiple=multiple; self.max_files=max(2,min(20,int(max_files))) if multiple else 1; self.session=None; self.connection=getattr(parent.window(),'mobile_connection',None) if parent is not None else None
+        super().__init__(parent); self.setWindowTitle('Importar documento'); self.setAcceptDrops(True); self.extensions=extensions; self.item=None; self.items=[]; self.multiple=multiple; self.max_files=max(2,min(20,int(max_files))) if multiple else 1; self.session=None; self.connection=None
+        ancestor=parent
+        while ancestor is not None:
+            self.connection=getattr(ancestor,'mobile_connection',None)
+            if self.connection is not None: break
+            ancestor=ancestor.parent()
         root=QVBoxLayout(self); root.setContentsMargins(18,18,18,18); root.setSpacing(12)
         self.stack=QStackedWidget(); root.addWidget(self.stack)
         self.source=QWidget(); source=QVBoxLayout(self.source); source.setContentsMargins(0,0,0,0); source.setSpacing(14)
@@ -38,6 +43,8 @@ class ImportDialog(QDialog):
         self.network=QPushButton('¿Problemas de conexión?'); self.network.setObjectName('importCancel'); self.network.setCheckable(True); self.network.toggled.connect(self.address.setVisible); mob.addWidget(self.network,0,ALIGN.AlignCenter); mob.addWidget(self.address)
         self.received_info=text(''); self.received_info.setAlignment(ALIGN.AlignCenter); self.received_info.hide(); mob.addWidget(self.received_info)
         self.finish_button=centered_button('Importar archivos',self.finish_upload); self.finish_button.setFixedWidth(210); self.finish_button.setObjectName('primary'); self.finish_button.setStyleSheet('text-align:center;'); self.finish_button.hide(); mob.addWidget(self.finish_button,0,ALIGN.AlignCenter)
+        self.connection_status=text(''); self.connection_status.setAlignment(ALIGN.AlignCenter); self.connection_status.hide(); mob.addWidget(self.connection_status)
+        self.disconnect=centered_button('Desconectar móvil',lambda: self.connection.close() if self.connection else None); self.disconnect.setFixedWidth(180); self.disconnect.hide(); mob.addWidget(self.disconnect,0,ALIGN.AlignCenter)
         self.retry=centered_button('Generar otro QR',self.mobile); self.retry.hide(); mob.addWidget(self.retry,0,ALIGN.AlignCenter)
         self.stack.addWidget(self.mobile_page)
         self.cancel=centered_button('Cancelar',self.reject); root.addWidget(self.cancel,0,ALIGN.AlignCenter)
@@ -98,8 +105,12 @@ class ImportDialog(QDialog):
     def receive_mobile(self,items):
         self.items=list(items); self.item=self.items[0]; self.accept()
 
-    def mobile_expired(self):
-        self.session=None; self.qr.clear(); self.network.hide(); self.address.hide(); self.info.setText('El QR ha caducado. Genera otro para continuar.'); self.retry.show()
+    def connection_state(self,connected,left):
+        self.connection_status.setText(f'Móvil conectado · {left//60}:{left%60:02d}' if connected else 'Esperando conexión del móvil…'); self.connection_status.show(); self.disconnect.setText('Desconectar móvil' if connected else 'Cancelar conexión'); self.disconnect.show()
+
+    def mobile_expired(self,disconnected=False):
+        self.connection_status.hide(); self.disconnect.hide()
+        self.session=None; self.qr.clear(); self.network.hide(); self.address.hide(); self.info.setText('Móvil desconectado. Genera otro QR para continuar.' if disconnected else 'El QR ha caducado. Genera otro para continuar.'); self.retry.show()
 
     def poll(self):
         if not self.session or self.connection: return

@@ -22,13 +22,14 @@ class MobileConnection(QObject):
         if self.session:
             self.session.retire("expired" if expired else "disconnected"); self.session=None
         self.invalidate(); self.window.mobile_status.hide(); self.window.mobile_stop.hide()
+        if self.dialog is not None: self.dialog.mobile_expired(disconnected=not expired)
     def destination(self):
         w=self.window
-        if self.busy or not w.isEnabled(): return None
+        if self.busy: return None
         modal=QApplication.activeModalWidget()
         if self.dialog is not None and (modal is None or modal is self.dialog) and self.dialog.isVisible():
             d=self.dialog; return (('dialog',id(d)),getattr(d,'destination_label',None) or self.screen_label(),tuple(d.extensions),d.max_files,d.receive_mobile)
-        if modal is not None: return None
+        if modal is not None or not w.isEnabled(): return None
         current=w.stack.currentWidget()
         for mode in ('manual','automatic'):
             if current is w.pages.get(mode):
@@ -71,10 +72,11 @@ class MobileConnection(QObject):
         if self.in_poll or not self.session: return
         self.in_poll=True
         try:
-            left=math.ceil(self.session.remaining()); self.window.mobile_status.show(); self.window.mobile_stop.show(); self.window.mobile_status.setText(f'Móvil conectado · {left//60}:{left%60:02d}')
+            left=math.ceil(self.session.remaining()); self.window.mobile_status.show(); self.window.mobile_stop.show(); self.window.mobile_status.setText(f'Móvil conectado · {left//60}:{left%60:02d}' if self.session.connected else 'Esperando conexión del móvil…')
+            self.window.mobile_stop.setText('Desconectar móvil' if self.session.connected else 'Cancelar conexión')
+            if self.dialog is not None: self.dialog.connection_state(self.session.connected,left)
             if not left:
-                d=self.dialog; self.close(expired=True)
-                if d is not None: d.mobile_expired()
+                self.close(expired=True)
                 return
             d=self.update_route()
             try: token,items=self.session.items.get_nowait()
