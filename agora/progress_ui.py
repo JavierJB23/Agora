@@ -1,7 +1,7 @@
 """Result consultation and progress dashboard; no mutation of the saved attempt."""
-from PySide6.QtCore import Qt, QRectF, QPointF, QTimer, QVariantAnimation, QEasingCurve, QAbstractAnimation
+from PySide6.QtCore import Qt, QRectF, QPointF, QTimer, QVariantAnimation, QEasingCurve, QAbstractAnimation, QEventLoop
 from PySide6.QtGui import QPainter, QColor, QPen, QFont, QPainterPath
-from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QGridLayout,QFrame,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QSizePolicy,QApplication,QInputDialog,QMessageBox,QTextBrowser,QScrollArea)
+from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QGridLayout,QFrame,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QSizePolicy,QApplication,QInputDialog,QMessageBox,QTextBrowser,QScrollArea,QProgressBar)
 from .controls import SafeComboBox
 from .review import item_for, items_for, question_html
 from .grading import format_number
@@ -10,6 +10,32 @@ from .progress import METRICS, metric_rows, answer_text, completed_attempts, fil
 from .topic_progress import topic_responses, group_topics, topic_counts, topic_accuracy, topic_trend
 
 ALIGN=Qt.AlignmentFlag
+
+
+def sync_topics_visible(parent,force=False,recover=False):
+    """Show actual indexing progress; keep user input blocked during local writes."""
+    from .topic_classifier import sync_all
+    dlg=None; label=None; bar=None
+    def progress(message,current,total):
+        nonlocal dlg,label,bar
+        if dlg is None:
+            dlg=QDialog(parent); dlg.setWindowTitle('Actualizando temas')
+            dlg.setWindowModality(Qt.WindowModality.ApplicationModal)
+            dlg.setWindowFlag(Qt.WindowType.WindowCloseButtonHint,False)
+            lay=QVBoxLayout(dlg); label=QLabel(); label.setWordWrap(True); lay.addWidget(label)
+            bar=QProgressBar(); lay.addWidget(bar); dlg.resize(480,110); dlg.show()
+        label.setText(str(message)); bar.setRange(0,max(1,total)); bar.setValue(min(current,max(1,total)))
+        QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
+    QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+    try:
+        if recover:
+            progress('Comprobando texto de los documentos guardados',0,0)
+            from .topics import recover_incomplete_topics
+            recover_incomplete_topics(parent.storage)
+        return sync_all(parent.storage,force=force,progress=progress)
+    finally:
+        if dlg is not None: dlg.close(); dlg.deleteLater()
+        QApplication.restoreOverrideCursor()
 
 def text(value,role='',wrap=False):
     w=QLabel(str(value)); w.setTextFormat(Qt.TextFormat.PlainText); w.setWordWrap(wrap); w.setObjectName(role); return w
@@ -166,14 +192,8 @@ class ReviewPage(QWidget):
         self.last_query=self.search.text(); self.selected=a.id; clear(self.root); self.root.addWidget(action('‹ Volver a Repasar respuestas',self.build_list),0,ALIGN.AlignLeft); self.root.addWidget(text('Repasar respuestas','heading')); self.metric_buttons=result_summary(self.root,self,a.config,a.result,a.originals,questions=saved_questions(self.storage,a.id)); self.root.addStretch()
 
     def update_topics(self):
-        from .topic_classifier import sync_all
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            from .topics import recover_incomplete_topics
-            recover_incomplete_topics(self.storage)
-            sync_all(self.storage,force=True)
+        try: sync_topics_visible(self,force=True,recover=True)
         except Exception as e: QMessageBox.warning(self,'Clasificación por temas',str(e))
-        finally: QApplication.restoreOverrideCursor()
         self.refresh_list()
 
     def show_reading_diagnostics(self):
@@ -192,13 +212,14 @@ class ReviewPage(QWidget):
     def render_topic_list(self,attempts):
         from .topics import TopicLibrary
         from .topic_progress import review_groups
-        from .topic_classifier import sync_all
-        try: sync_all(self.storage)
+        try: sync_topics_visible(self)
         except Exception as e: self.items.addWidget(text('No se pudo actualizar la clasificación: '+str(e),'muted',True))
         entries=TopicLibrary(self.storage).entries(sort='number'); groups=review_groups(attempts,self.storage.topic_links()); query=self.search.text(); mode=self.topic_filter.currentData()
         self.recovery_notice(attempts)
         total=sum(len(v) for v in groups.values()); unknown=len(groups.get('',[]))
         self.items.addWidget(text(f'Clasificación automática por contenido y ámbito declarado · {total-unknown}/{total} preguntas evaluables vinculadas · {unknown} sin tema. Las preguntas dudosas quedan sin tema vinculado. Si falta algún tema del ámbito declarado, no se realizan asignaciones automáticas. Usa Diagnóstico de lectura si faltan asociaciones.','muted',True))
+        from .semantic_recovery import enabled, status
+        if enabled() and 'no disponible' in status(): self.items.addWidget(text(status()+' · Se conserva la clasificación léxica. Pulsa Actualizar temas para reintentar.','muted',True))
         incomplete=[t['name'] for t in entries if t.get('status') in ('pending','partial')]
         if incomplete: self.items.addWidget(text('Temas con texto pendiente o parcial: '+', '.join(incomplete)+'. Comprueba los documentos en Mi temario.','muted',True))
         entries=entries+[dict(id='',name='Sin tema vinculado',number='',category='')]
@@ -323,19 +344,12 @@ class ProgressPage(QWidget):
         result_summary(l,dlg,a.config,a.result,a.originals,questions=saved_questions(self.storage,a.id)); l.addStretch(); dlg.exec()
 
     def update_topics(self):
-        from .topic_classifier import sync_all
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            from .topics import recover_incomplete_topics
-            recover_incomplete_topics(self.storage)
-            sync_all(self.storage,force=True)
+        try: sync_topics_visible(self,force=True,recover=True)
         except Exception as e: QMessageBox.warning(self,'Clasificación por temas',str(e))
-        finally: QApplication.restoreOverrideCursor()
         self.refresh()
 
     def render_topics(self,attempts):
-        from .topic_classifier import sync_all
-        sync_all(self.storage)
+        sync_topics_visible(self)
         linked=topic_responses(attempts,self.storage.topic_links()); total=sum(a.result.effective for a in attempts)
         from .topics import TopicLibrary
         entries={t['id']:t for t in TopicLibrary(self.storage).entries()}

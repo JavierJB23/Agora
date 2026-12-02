@@ -69,7 +69,7 @@ class Match:
 
 class TopicIndex:
     def __init__(self, fragments, names, scoped=False):
-        self.names=names; self.scoped=scoped; self.results={}; self.docs=[]; self.postings=defaultdict(list); self.df=Counter()
+        self.semantic=None; self.names=names; self.scoped=scoped; self.results={}; self.docs=[]; self.postings=defaultdict(list); self.df=Counter()
         self.topic_counts=defaultdict(Counter); self.topic_lengths=Counter(); self.topic_docs=defaultdict(list); self.concept_cache={}; self.lexical=defaultdict(Counter); self.lexical_df=Counter()
         for tid,ref,body in fragments:
             self.lexical[tid].update(lexical_grams(body)); self.topic_counts[tid].update(concepts(body)); self.topic_lengths[tid]+=len(concept_terms(body))
@@ -119,6 +119,8 @@ class TopicIndex:
                     local=self._passage_recovery(q,solution,Match('review'))
                     if local.state=='topic' and local.candidates[0].answer_coverage>=.99:
                         result=local
+            if result.state not in ('strong','topic') and self.semantic is not None:
+                result=self.semantic.find(q,solution,result)
             self.results[key]=result
         return self.results[key]
 
@@ -464,6 +466,8 @@ def get_index(storage,state=None,ids=None):
         names={i:n for i,n in db.execute('SELECT id,name FROM study_topics') if ids is None or i in ids}
         rows=[r for r in db.execute('SELECT topic_id,reference,text FROM study_fragments ORDER BY topic_id,ordinal') if r[0] in names]
     idx=TopicIndex(rows,names,scoped=ids is not None)
+    from .semantic_recovery import enabled, SemanticRecovery
+    if enabled(): idx.semantic=SemanticRecovery(idx,storage.directory)
     # Cache only the latest library state and a bounded number of scoped indexes.
     for old in list(_CACHE):
         if old[:2]!=key[:2]: del _CACHE[old]
@@ -474,7 +478,7 @@ def get_index(storage,state=None,ids=None):
 
 def signature(payload,state):
     from .topic_progress import source_identity
-    return sha256(json.dumps(['08C10-classification',state,source_identity(payload),payload.get('key'),(payload.get('config') or {}).get('name')],ensure_ascii=False).encode()).hexdigest()
+    return sha256(json.dumps(['08C11-classification',state,source_identity(payload),payload.get('key'),(payload.get('config') or {}).get('name')],ensure_ascii=False).encode()).hexdigest()
 
 
 def exclusion_identity(payload,number):
@@ -505,6 +509,7 @@ def sync_attempt(storage,aid,state=None,idx=None,force=False,progress=None):
         return len(links)
     if progress: progress(payload['config']['name'],0,len(key))
     idx=get_index(storage,state,scope.ids) if scope.ids is not None else (idx or get_index(storage,state))
+    if idx.semantic is not None: idx.semantic.progress=progress
     for i,solution in enumerate(key):
         if progress and i%15==0: progress(payload['config']['name'],i,len(key))
         n=config.number(i)
@@ -518,6 +523,13 @@ def sync_attempt(storage,aid,state=None,idx=None,force=False,progress=None):
 
 
 def sync_all(storage,force=False,progress=None):
+    if force:
+        # An explicit refresh must really rerun the classifier, even if the
+        # library fingerprint has not changed. Embeddings on disk remain reusable.
+        for k in list(_CACHE):
+            if k[0]==str(storage.path): del _CACHE[k]
+        from .semantic_recovery import retry
+        retry()
     state=library_state(storage); idx=None; count=0
     for a in completed_attempts(storage.attempts()):
         count+=sync_attempt(storage,a.id,state,idx,force,progress)
@@ -531,7 +543,8 @@ def classification_diagnostics(storage):
     from .topic_progress import EVALUABLE
     with storage.connection() as db:
         rows=db.execute("SELECT t.name,t.number,t.filename,t.status,t.detail,COUNT(f.ordinal),COALESCE(SUM(LENGTH(f.text)),0),COALESCE((SELECT SUBSTR(h.text,1,300) FROM study_fragments h WHERE h.topic_id=t.id ORDER BY h.ordinal LIMIT 1),'') FROM study_topics t LEFT JOIN study_fragments f ON f.topic_id=t.id GROUP BY t.id ORDER BY t.number,t.name").fetchall()
-    lines=['LECTURA DEL TEMARIO']
+    from .semantic_recovery import status
+    lines=['MOTOR DE CLASIFICACIÓN',status(),'','LECTURA DEL TEMARIO']
     for name,num,filename,status,detail,fragments,size,heading in rows:
         n=topic_number(num,name,filename,heading)
         label=f'Tema {n} · ' if n is not None else ''
@@ -571,7 +584,17 @@ def classification_diagnostics(storage):
                     else: causes['Sin coincidencia suficientemente fiable o vínculo excluido']+=1
                 if causes: lines.append('Sin vincular: '+' · '.join(f'{name}: {n}' for name,n in causes.items()))
                 pending=[r.number for r in evaluable if r.number not in linked]
-                if pending: lines.append('Preguntas sin tema: '+', '.join(pending))
+                if pending:
+                    lines.append('Preguntas sin tema: '+', '.join(pending))
+                    # Show actual rejection reasons only from the last in-memory run.
+                    cached=_CACHE.get((str(storage.path),library_state(storage),None if scope.ids is None else tuple(sorted(scope.ids))))
+                    if cached is not None:
+                        for n in pending:
+                            q=by_number.get(n)
+                            if q is None: continue
+                            r=next((r for r in evaluable if r.number==n),None)
+                            m=cached.results.get((q.stem,tuple(q.options.items()),q.review,r.solution)) if r else None
+                            if m and m.reason: lines.append(f'Pregunta {n}: {m.reason}')
             if scope.blocked: lines.append('No se asignan temas automáticos hasta resolver estas incidencias. Se conservan los vínculos manuales.')
         except Exception as e: lines.append('No se pudo leer el documento archivado: '+str(e))
     return '\n'.join(lines)
