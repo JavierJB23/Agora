@@ -37,6 +37,44 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(links['2']['topic_id'],tid); self.assertEqual(self.s.load_attempt(self.aid),before)
         lib.delete(tid); sync_all(self.s); self.assertNotIn('2',self.s.topic_links(self.aid)[self.aid])
 
+    def test_old_classifier_signature_recomputed(self):
+        sync_all(self.s); before=self.s.load_attempt(self.aid)
+        with self.s.connection() as db:
+            db.execute('UPDATE topic_link_runs SET signature=? WHERE attempt_id=?',('08C7-old',self.aid))
+        self.assertEqual(sync_all(self.s),1)
+        self.assertEqual(self.s.load_attempt(self.aid),before)
+        self.assertEqual(sync_all(self.s),0)
+
     def test_incompatible_questionnaire_not_classified_by_prefix(self):
         p=self.s.load_attempt(self.aid); p['questionnaire_ref']=QuestionnaireLibrary(self.s).archive('other.pdf',b'other',self.qs+[Question('3','Extra',{'A':'A','B':'B'},'Página 1')],[])
         self.s.save_attempt(p,self.aid); sync_all(self.s); self.assertEqual(self.s.topic_links(self.aid),{})
+
+class Fix05LexicalTests(unittest.TestCase):
+    def index(self, body, other='La mitosis celular incluye cromosomas duplicados y separación durante anafase.'):
+        from agora.topic_classifier import TopicIndex
+        return TopicIndex([('a','Párrafo 1',body),('b','Párrafo 1',other)],{'a':'Tema A','b':'Tema B'})
+    def test_singular_plural_paraphrase_recovered(self):
+        idx=self.index('El tratamiento de los trastornos ansiosos emplea técnicas conductuales.')
+        q=Question('1','¿Qué técnica conductual se aplica en el trastorno ansioso?',{'A':'Tratamientos','B':'Medicamentos','C':'Descanso'},'Página 1')
+        self.assertNotIn(idx._find(q,'A').state,('topic','strong'))
+        result=idx.find(q,'A'); self.assertEqual(result.state,'topic'); self.assertEqual(result.candidates[0].topic_id,'a')
+    def test_morphological_matching_across_topics(self):
+        idx=self.index('El control inhibitorio y la flexibilidad cognitiva son funciones ejecutivas.')
+        q=Question('1','¿Qué función ejecutiva incluye controles inhibitorios?',{'A':'Flexibilidades cognitivas','B':'Medicamentos','C':'Descanso'},'Página 1')
+        self.assertEqual(idx.find(q,'A').candidates[0].topic_id,'a'); self.assertEqual(idx.find(q,'A').state,'topic')
+    def test_ambiguous_stays_unlinked(self):
+        body='El tratamiento de los trastornos ansiosos emplea técnicas conductuales.'
+        idx=self.index(body,body)
+        q=Question('1','¿Qué técnica conductual se aplica en el trastorno ansioso?',{'A':'Tratamientos','B':'Medicamentos','C':'Descanso'},'Página 1')
+        self.assertNotIn(idx.find(q,'A').state,('topic','strong'))
+    def test_distractors_alone_not_enough(self):
+        idx=self.index('El tratamiento de los trastornos ansiosos emplea técnicas conductuales.')
+        q=Question('1','¿Qué planeta tiene anillos de hielo?',{'A':'Saturno','B':'Tratamiento trastornos ansiosos técnicas conductuales','C':'Marte'},'Página 1')
+        self.assertNotIn(idx.find(q,'A').state,('topic','strong'))
+    def test_missing_official_option_not_classified(self):
+        idx=self.index('El tratamiento de los trastornos ansiosos emplea técnicas conductuales.')
+        q=Question('1','¿Qué técnica conductual se aplica en el trastorno ansioso?',{'A':'Tratamientos','B':'Medicamentos'},'Página 1')
+        self.assertNotIn(idx.find(q,'C').state,('topic','strong'))
+    def test_pdf_hyphenation(self):
+        from agora.topic_classifier import words
+        self.assertEqual(words('interven-\nción psicoló\u00adgica'),['intervencion','psicologica'])

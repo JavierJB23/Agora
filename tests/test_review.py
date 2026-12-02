@@ -66,3 +66,46 @@ class ReviewUITests(unittest.TestCase):
                 s.save_attempt(dict(config=dict(asdict(c),name=name),key=['A'],answers=['B'],key_source='key',questionnaire_ref=ref,corrected=True,stage=3,mode='manual'))
             a=completed_attempts(s.attempts()); before=s.attempts(); w=QWidget(); dlg=QuestionReview(w,items=across_attempts(s,[(x,x.result.rows[0]) for x in a]),start=1,title='Errores'); self.assertEqual(dlg.counter.text(),'2/2'); self.assertIn(a[1].config.name,dlg.context.text()); dlg.previous.click(); self.assertIn(a[0].config.name,dlg.context.text()); self.assertEqual(s.attempts(),before); dlg.close()
             empty=QuestionReview(w,items=[]); self.assertEqual(empty.counter.text(),'0/0'); self.assertFalse(empty.previous.isEnabled()); self.assertFalse(empty.next.isEnabled()); empty.close(); w.close()
+
+    def test_topic_expansion_and_quick_review(self):
+        from agora.progress_ui import ReviewPage,TopicSection,QuestionReview
+        from agora.topics import TopicLibrary,Extracted,Fragment
+        from PySide6.QtWidgets import QScrollArea
+        from PySide6.QtCore import Qt,QPoint
+        from PySide6.QtTest import QTest
+        from unittest.mock import patch
+        with TemporaryDirectory() as d:
+            s=Storage(d); library=TopicLibrary(s); tids=[]
+            for i in range(1,21):
+                tids.append(library.add(f't{i}.docx',f't{i}'.encode(),f'Tema {i}',str(i),extracted=Extracted((Fragment('Párrafo 1',f'Contenido del tema número {i}.'),),'ready')))
+            c=ExamConfig(questions=2,reserves=0)
+            for name in ('S19','S24'):
+                qs=[Question('1',name+' pregunta uno',{'A':'Primera','B':'Segunda'},'Página 1'),Question('2',name+' pregunta dos',{'A':'Primera','B':'Segunda'},'Página 1')]
+                ref=QuestionnaireLibrary(s).archive(name+'.pdf',name.encode(),qs,[])
+                aid=s.save_attempt(dict(config=dict(asdict(c),name=name),key=['A','A'],answers=['A','B'],key_source='key',questionnaire_ref=ref,corrected=True,stage=3,mode='manual'))
+                s.replace_topic_links(aid,{n:dict(topic_id=tids[9],topic_name='Tema 10',method='manual') for n in ('1','2')})
+            window=QWidget(); window.storage=s; window.go=lambda _:None
+            layout=QVBoxLayout(window); scroll=QScrollArea(); scroll.setWidgetResizable(True); layout.addWidget(scroll)
+            page=ReviewPage(window); scroll.setWidget(page); page.switch('topic'); window.resize(900,600); window.show(); QTest.qWait(50)
+            section=next(x for x in page.findChildren(TopicSection) if x.title=='Tema 10'); other=next(x for x in page.findChildren(TopicSection) if x.title=='Tema 11')
+            scroll.verticalScrollBar().setValue(section.mapTo(page,QPoint(0,0)).y()-60); QTest.qWait(50)
+            old=scroll.verticalScrollBar().value(); self.assertGreater(old,0)
+            before=s.attempts(); QTest.mouseClick(section.header,Qt.MouseButton.LeftButton); QTest.qWait(350)
+            self.assertTrue(section.expanded); self.assertTrue(section.viewport.isVisible()); self.assertIn(tids[9],page.expanded)
+            self.assertLessEqual(abs(scroll.verticalScrollBar().value()-old),2)
+            self.assertIs(next(x for x in page.findChildren(TopicSection) if x.title=='Tema 11'),other)
+            quick=next(x for x in section.findChildren(QPushButton) if x.text()=='Ver preguntas')
+            def inspect(dlg):
+                self.assertEqual(dlg.counter.text(),'1/4'); self.assertEqual(dlg.category,'Tema 10')
+                self.assertEqual({x.exam for x in dlg.items},{'S19','S24'}); self.assertFalse(dlg.previous.isEnabled())
+                dlg.next.click(); self.assertEqual(dlg.counter.text(),'2/4'); dlg.previous.click(); self.assertEqual(dlg.counter.text(),'1/4'); return 0
+            with patch.object(QuestionReview,'exec',inspect): quick.click()
+            self.assertEqual(before,s.attempts()); section.header.click(); QTest.qWait(350); self.assertFalse(section.viewport.isVisible()); self.assertNotIn(tids[9],page.expanded)
+            # Filtering is shared by the visible list and the sequential viewer.
+            page.topic_filter.setCurrentIndex(2); QTest.qWait(30)
+            section=next(x for x in page.findChildren(TopicSection) if x.title=='Tema 10'); section.header.click(); QTest.qWait(350)
+            quick=next(x for x in section.findChildren(QPushButton) if x.text()=='Ver preguntas')
+            def inspect_errors(dlg):
+                self.assertEqual(dlg.counter.text(),'1/2'); self.assertTrue(all(x.status=='Error' for x in dlg.items)); return 0
+            with patch.object(QuestionReview,'exec',inspect_errors): quick.click()
+            window.close(); window.deleteLater(); self.app.processEvents()
