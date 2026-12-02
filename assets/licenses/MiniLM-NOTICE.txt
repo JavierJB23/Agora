@@ -1,0 +1,6 @@
+Model: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+Apache License 2.0 (see MiniLM-Apache-2.0.txt).
+Source: https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+Revision: a2817895426db05d2c8baa424e48042c723c8ba2
+Quantized ONNX export by Sentence Transformers, unchanged.
+Ágora uses mean pooling and normalized vectors for local topic classification.
