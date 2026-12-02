@@ -180,3 +180,6 @@ FIX03 validado salvo la supresión no deseada de clasificación temática y el e
 
 ## BLOCK 08C FIX05 — v0.8.8
 FIX04 validado parcialmente; clasificación 56–59 y scroll fallan según el usuario. Añadir expansión local animada, Ver preguntas por tema con visor secuencial compartido, recuperación léxica de casos dudosos, recuento de cobertura, advertencias de texto pendiente y corrección de carrera QR. Mantener datos, filtros, consulta individual, sin explicaciones ni referencias de solución. Validación real 56–59 y Qt/Windows pendiente; no avanzar a BLOCK 09 ni marcar STABLE.
+
+## BLOCK 08C FIX07 — v0.8.10
+FIX06: usuario subsana asociación/nombre erróneo de simulacro; quedan 23 preguntas sin tema entre dos simulacros, una del ejercicio 56–59. Mejora genérica de recuperación local de evidencia, contraste por pasajes/párrafos contiguos y OCR de temario impreso, tratamiento de anotaciones separadas y marcas de color, recuperación de archivos existentes con Actualizar temas. Sin E5, sin API, sin explicaciones ni referencias de respuesta. Validar clasificación, no solo cobertura, en varias oposiciones; evitar forzar enlaces dudosos. Mantener BLOCK 08C en validación.
