@@ -1,3 +1,26 @@
+# Ágora v0.8.8 — BLOCK 08C — FIX05
+
+Revisión sobre FIX04, todavía en validación. ZIP completo para sustituir los archivos del repositorio y lanzar manualmente **Compilar Agora Windows** en GitHub Actions. No requiere instalar Python en el ordenador del usuario. Mantener el directorio `.github` y todos los archivos de este paquete. Hacer copia de `%LOCALAPPDATA%\Agora` con la aplicación cerrada antes de actualizar.
+
+## Cambios
+- En Repasar respuestas → Por temas, cada sección se expande o contrae en el mismo lugar, con animación de 280 ms. Abrir una sección no vuelve a construir toda la lista ni lanza el clasificador. Se conservan las demás secciones abiertas. La tabla se crea al abrir por primera vez.
+- Botón **Ver preguntas** al principio de la sección desplegada. Reutiliza el visor existente con Anterior, Siguiente, contador y Volver, desde la primera pregunta de ese tema. Los botones individuales siguen abriendo la pregunta seleccionada dentro de la misma secuencia. Se conserva el orden anterior (simulacros recientes primero, preguntas en orden de corrección), el filtro de resultados activo y los colores. No modifica respuestas ni notas.
+- Clasificación local: conserva la búsqueda anterior y añade una segunda comparación de raíces léxicas, expresiones y contraste entre documentos para recuperar casos dudosos. Corrige cortes de palabras por guiones de PDF y exige evidencia del enunciado o respuesta oficial; no acepta coincidencias basadas exclusivamente en distractores. Una solución cuya letra no existe entre las opciones no se clasifica. Las coincidencias no concluyentes siguen sin tema. No es un modelo generativo, no aprende automáticamente ni certifica exactitud de las soluciones.
+- Nueva firma del clasificador: recalcula asociaciones automáticas existentes sin borrar documentos, notas, vínculos manuales ni exclusiones. Se muestra el recuento de preguntas evaluables vinculadas y sin tema; se avisa de temas con texto parcial o pendiente. El contenido original de los documentos se conserva. No se guardan referencias de soluciones ni se generan explicaciones.
+- QR: se corrige una carrera entre la respuesta HTTP y la liberación del estado de recepción. No se modifican la duración, conexión, desconexión ni presentación.
+- No se cambia el esquema SQLite ni se añaden dependencias. El workflow de compilación y los demás módulos se conservan.
+
+## Validación pendiente
+1. Abrir el nuevo EXE y comprobar v0.8.8 y datos anteriores.
+2. Abrir Repasar respuestas → Por temas → Actualizar temas. Comprobar el recuento y los temas 56–59 contra los documentos reales, pregunta a pregunta. La muestra privada de FIX04 no viene en el ZIP; FIX05 no se ha probado con esos documentos.
+3. Desplegar un tema a mitad de lista: comprobar que no salta al final y que otros desplegados siguen abiertos. Pulsar Ver preguntas, avanzar/retroceder, volver al listado y abrir una pregunta individual. Probar filtros y diferentes simulacros.
+4. Revisar Mi progreso, incorporación de nuevos temas y QR (envíos sucesivos, cambiar destino, desconectar, nuevo QR).
+5. No declarar STABLE hasta validar el EXE Windows y los documentos reales.
+
+---
+
+## Historial de revisiones anteriores
+
 # Ágora v0.8.7 — BLOCK 08C — FIX04
 
 - FIX03 validado por el usuario. Se recupera exclusivamente la clasificación temática local del FIX01 (sin E5, ONNX, explicaciones ni referencias de respuesta). La aplicación guarda el tema de cada pregunta, no el pasaje encontrado. Se mantienen los vínculos manuales, las exclusiones y la consulta directa. Los vínculos automáticos antiguos se recalculan.

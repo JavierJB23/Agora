@@ -1,3 +1,12 @@
+v0.8.8 BLOCK 08C FIX05 — validación local (Linux, sin PySide6)
+- Compilación sintáctica de agora, main, scripts y tests: correcta. Nombre del artefacto GitHub verificado: Agora-v0.8.8-BLOCK08C-FIX05-Windows-r1-a1 (ejemplo).
+- Primera suite completa durante la revisión: 253 pruebas, 200 correctas, 52 omitidas por falta de Qt, 1 fallo de carrera en QR. El fallo se corrigió y se repitieron las pruebas afectadas. No se ha repetido toda la suite tras la corrección.
+- Suite final de temas (test_topic*.py): 26 pruebas, 24 correctas, 2 omitidas por falta de Qt, 0 fallos. Incluye 12 del clasificador: nueva firma, recuperación morfológica, ambigüedad, distractores, opción oficial inexistente y guiones PDF.
+- Suite final de repaso: 9 pruebas, 6 correctas, 3 omitidas por falta de Qt, 0 fallos. Nueva prueba Qt verifica animación, scroll, botón Ver preguntas, navegación, procedencia de dos simulacros y filtro. Se ejecutará en GitHub.
+- Suite final QR: 8/8 correctas, 0 fallos.
+- No se dispone de los cuatro Word privados ni del PDF del ejercicio 56–59. No se atribuye al FIX05 ninguna cifra de acierto con datos reales. Validación Windows/Qt y móvil físico pendiente.
+
+=== Historial anterior ===
 v0.8.7 BLOCK 08C FIX04 — full suite 252 tests, 200 passed, 52 skipped (PySide6 unavailable), zero failures, 132.795 s. After adding incompatible-questionnaire guard, targeted classifier suite 5/5 passed (including one additional test not in full run); QR suite 8/8 passed. Real private exercise 56–59: 103/107 classified, no stored references or changes to attempts. Qt/Windows and physical phone pending.
 
 v0.8.6 BLOCK 08C FIX03 — 245 tests, 193 passed, 52 skipped (PySide6 unavailable), 0 failures. Local full suite: 132.379 seconds. New review tests: 6 non-GUI passed, 2 GUI pending. Recovery: 4 passed. Topic progress: 5 passed, 1 GUI pending. Actual 107-question PDF of topics 56–59: all 107 statements found and option marks matched official key using synthetic answers (36 correct, 35 wrong, 36 blank). No real user answer changes. The previous lexical/semantic engine tests are intentionally retired with the engine; recovery tests retained. Qt rendering and Windows EXE pending. OCR/OMR and scoring files unchanged.

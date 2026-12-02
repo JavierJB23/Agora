@@ -168,3 +168,7 @@ Decisión del usuario: aplazar búsqueda inteligente y retirar búsqueda textual
 
 ## BLOCK 08C FIX04 — v0.8.7
 FIX03 validado salvo la supresión no deseada de clasificación temática y el estado móvil. Restaurar clasificación local por tema, sin referencias ni explicaciones, con estadísticas y repaso transversal. QR: espera independiente y sesión de 15 minutos desde conexión, estado lateral y desconexión. Pendiente validación Windows y móvil. Próximos bloques: Entrenamiento, Plan de estudio, personalización y revisión OMR.
+
+
+## BLOCK 08C FIX05 — v0.8.8
+FIX04 validado parcialmente; clasificación 56–59 y scroll fallan según el usuario. Añadir expansión local animada, Ver preguntas por tema con visor secuencial compartido, recuperación léxica de casos dudosos, recuento de cobertura, advertencias de texto pendiente y corrección de carrera QR. Mantener datos, filtros, consulta individual, sin explicaciones ni referencias de solución. Validación real 56–59 y Qt/Windows pendiente; no avanzar a BLOCK 09 ni marcar STABLE.
