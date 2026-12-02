@@ -1,3 +1,13 @@
+# Ágora v0.8.7 — BLOCK 08C — FIX04
+
+- FIX03 validado por el usuario. Se recupera exclusivamente la clasificación temática local del FIX01 (sin E5, ONNX, explicaciones ni referencias de respuesta). La aplicación guarda el tema de cada pregunta, no el pasaje encontrado. Se mantienen los vínculos manuales, las exclusiones y la consulta directa. Los vínculos automáticos antiguos se recalculan.
+- Repasar respuestas y Mi progreso por temas actualizan automáticamente al entrar; «Actualizar temas» fuerza el recálculo. Los simulacros deben disponer de sus enunciados correctos. Si contienen numeración ajena al simulacro no se asignan por coincidencia de prefijo. Las preguntas ambiguas o no reconocidas quedan sin tema. No se modifican respuestas ni notas.
+- QR persistente: localizar la conexión principal recorriendo la jerarquía de ventanas, mostrar estado y desconexión tanto en el lateral como en el diálogo QR. El primer sondeo HTTP de la página móvil inicia los 15 minutos. El QR sin conectar caduca tras 15 minutos de espera independiente; cambiar de destino no reinicia la sesión. Desconectar cancela cargas posteriores.
+- No se añaden dependencias. Se conserva el lector óptico, la puntuación, la compilación manual y el visor directo. Copia de seguridad de datos antes de actualizar. Pendiente validación Qt/Windows y teléfono real.
+- Prueba local con los cuatro Word y el PDF real de temas 56–59: 103/107 clasificadas (26, 25, 26, 26), cuatro sin tema; cobertura, no precisión certificada. No se incluyen documentos privados.
+
+---
+
 # Ágora v0.8.6 — BLOCK 08C — FIX03 (repaso directo)
 
 A petición del usuario, se aplaza la vinculación automática con el temario. Se retiran tanto la búsqueda textual de preguntas como E5, ONNX Runtime, tokenizers, descarga del modelo y su prueba de inferencia. Se restaura el flujo de compilación con OCR únicamente; el nuevo windows.yml elimina en su copia de trabajo los archivos obsoletos que puedan quedar en GitHub tras una subida por sustitución. Es imprescindible actualizar `.github/workflows/windows.yml`, `requirements.txt`, `main.py` y `scripts/check_exe.py`, además de los módulos y pruebas nuevos.

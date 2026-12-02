@@ -164,3 +164,7 @@ Alineación de desplegables. Recuperación explícita de enunciados de originale
 
 ## BLOCK 08C FIX03 — v0.8.6
 Decisión del usuario: aplazar búsqueda inteligente y retirar búsqueda textual/semántica automática; continuar con repaso directo de preguntas. Visor común por categoría, colores y navegación, sin tabla intermedia. Mantener asociaciones manuales anteriores; ocultar automáticas sin borrar datos. Conservar biblioteca, OCR/OMR, QR, puntuación, recuperación explícita de enunciados y compilación manual. Siguiente tras validación: entrenamiento y plan de estudio según nuevo alcance; vinculación inteligente solo si se retoma más adelante.
+
+
+## BLOCK 08C FIX04 — v0.8.7
+FIX03 validado salvo la supresión no deseada de clasificación temática y el estado móvil. Restaurar clasificación local por tema, sin referencias ni explicaciones, con estadísticas y repaso transversal. QR: espera independiente y sesión de 15 minutos desde conexión, estado lateral y desconexión. Pendiente validación Windows y móvil. Próximos bloques: Entrenamiento, Plan de estudio, personalización y revisión OMR.

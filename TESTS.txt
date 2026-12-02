@@ -1,3 +1,5 @@
+v0.8.7 BLOCK 08C FIX04 — full suite 252 tests, 200 passed, 52 skipped (PySide6 unavailable), zero failures, 132.795 s. After adding incompatible-questionnaire guard, targeted classifier suite 5/5 passed (including one additional test not in full run); QR suite 8/8 passed. Real private exercise 56–59: 103/107 classified, no stored references or changes to attempts. Qt/Windows and physical phone pending.
+
 v0.8.6 BLOCK 08C FIX03 — 245 tests, 193 passed, 52 skipped (PySide6 unavailable), 0 failures. Local full suite: 132.379 seconds. New review tests: 6 non-GUI passed, 2 GUI pending. Recovery: 4 passed. Topic progress: 5 passed, 1 GUI pending. Actual 107-question PDF of topics 56–59: all 107 statements found and option marks matched official key using synthetic answers (36 correct, 35 wrong, 36 blank). No real user answer changes. The previous lexical/semantic engine tests are intentionally retired with the engine; recovery tests retained. Qt rendering and Windows EXE pending. OCR/OMR and scoring files unchanged.
 
 Historical results below:
