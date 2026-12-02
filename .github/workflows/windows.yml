@@ -34,6 +34,11 @@ jobs:
           New-Item -ItemType Directory -Path assets/ocr -Force | Out-Null
           Copy-Item (Join-Path $src '*') -Destination assets/ocr -Recurse -Force
           Get-ChildItem assets/ocr -Filter 'unins*.exe' | Remove-Item -Force
+          # Spanish printed text OCR is bundled alongside the existing English OCR.
+          if (-not (Test-Path assets/ocr/tessdata/spa.traineddata)) {
+            Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/spa.traineddata' -OutFile assets/ocr/tessdata/spa.traineddata
+          }
+          if (-not (Test-Path assets/ocr/tessdata/spa.traineddata)) { throw 'Faltan los datos OCR spa' }
           if (-not (Test-Path assets/ocr/tessdata/eng.traineddata)) { throw 'Faltan los datos OCR eng' }
           & ./assets/ocr/tesseract.exe --tessdata-dir "$PWD/assets/ocr/tessdata" --list-langs
           if ($LASTEXITCODE -ne 0) { throw 'El motor OCR no funciona' }
