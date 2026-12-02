@@ -524,3 +524,18 @@ FIX09 / v0.8.12
 ## v0.8.13 — BLOCK 08C FIX09A (corrección de compilación)
 
 La compilación 111 del FIX09 se detuvo porque Chocolatey no encontró el paquete fijado de Tesseract. El workflow descarga ahora directamente el instalador Windows de la publicación de Tesseract en GitHub, con tres intentos y una versión de respaldo (5.5.0.20241111). Ambos instaladores se verifican por SHA-256 antes de ejecutar; una discrepancia cancela la compilación. Los valores publicados se consultaron en https://community.chocolatey.org/packages/tesseract y https://community.chocolatey.org/packages/tesseract/5.5.0.20241111. Se verifica la disponibilidad de spa y eng y se mantienen las pruebas previas de OCR, inferencia real y EXE. No cambia la clasificación, el diagnóstico, el modelo, la UI ni los datos del FIX09. Validación local estática; instalación y compilación Windows pendientes de GitHub.
+
+## v0.8.14 — BLOCK 08C FIX10
+1. Compilar en GitHub y confirmar versión v0.8.14.
+2. Abrir la biblioteca y repasar respuestas; verificar que permanecen los documentos, resultados y filtros.
+3. Pulsar Actualizar temas y comprobar si la pregunta 81 queda asignada al tema 57; comprobar que no se asigna por mera numeración ni por una respuesta repetida en varios temas.
+4. Revisar las preguntas pendientes 23/24/25/37 y el diagnóstico de pasajes compartidos/evidencia independiente. Comprobar la precisión de las asociaciones nuevas; no forzar empates.
+5. En Mis temas, Mis simulacros, Repasar respuestas, Mi progreso y las demás pantallas largas, desplazarse hacia abajo y pulsar Volver arriba desde el menú lateral. Comprobar tanto la barra exterior como las tablas internas visibles. No debe cerrar desplegables, cambiar filtros ni perder el apartado actual.
+6. Confirmar que no cambian el visor, el QR, el OCR ni el resto de datos.
+Pruebas automatizadas locales: 108 ejecutadas, 99 superadas, 9 omitidas (Qt no disponible). Incluyen 7 pruebas nuevas de clasificación con datos sintéticos y una de interfaz pendiente. Inferencia MiniLM real, Qt y compilación Windows pendientes de CI.
+
+## v0.8.15 — BLOCK 08C FIX10A
+- Verificar que «Volver arriba» no aparece al abrir una sección en su posición inicial, incluso si tiene scroll disponible.
+- Desplazarse hacia abajo: aparece. Regresar manualmente o pulsar el botón: desaparece.
+- Comprobar tablas interiores, listas añadidas dinámicamente, cambio a una pestaña sin desplazamiento y reducción de contenido. No contar listas ocultas.
+- Dos pruebas Qt en test_scroll_top_fix10.py: omitidas localmente por falta de PySide6; pendientes del workflow Windows. compileall correcto. El clasificador y el workflow de FIX10 se conservan idénticos.

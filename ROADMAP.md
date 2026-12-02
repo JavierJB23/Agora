@@ -193,3 +193,12 @@ Recuperación centrada en la solución oficial, contraste semántico independien
 ## v0.8.13 — BLOCK 08C FIX09A (corrección de compilación)
 
 La compilación 111 del FIX09 se detuvo porque Chocolatey no encontró el paquete fijado de Tesseract. El workflow descarga ahora directamente el instalador Windows de la publicación de Tesseract en GitHub, con tres intentos y una versión de respaldo (5.5.0.20241111). Ambos instaladores se verifican por SHA-256 antes de ejecutar; una discrepancia cancela la compilación. Los valores publicados se consultaron en https://community.chocolatey.org/packages/tesseract y https://community.chocolatey.org/packages/tesseract/5.5.0.20241111. Se verifica la disponibilidad de spa y eng y se mantienen las pruebas previas de OCR, inferencia real y EXE. No cambia la clasificación, el diagnóstico, el modelo, la UI ni los datos del FIX09. Validación local estática; instalación y compilación Windows pendientes de GitHub.
+
+## v0.8.14 — BLOCK 08C FIX10 (pendiente de validación)
+- Contrastar solución literal exclusiva y contexto semántico sin exigir similitud elevada entre una palabra aislada y un párrafo completo.
+- Detectar evidencias textuales compartidas y no resolver empates arbitrariamente; recuperar únicamente coincidencias independientes suficientemente distintivas.
+- Incorporar «Volver arriba» fijo en el menú lateral de los módulos.
+- Validar con los dos simulacros reales (20 pendientes en FIX09A), la navegación y el diagnóstico; mantener BLOCK 08C abierto hasta validar cobertura y precisión.
+
+## v0.8.15 — BLOCK 08C FIX10A (pendiente de validación)
+- Refinar la visibilidad de «Volver arriba»: oculto en la parte superior, visible solo al existir desplazamiento efectivo de la pantalla o de una lista interior visible. Mantener el resto de FIX10 sin cambios.
