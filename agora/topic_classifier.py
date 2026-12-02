@@ -1,5 +1,5 @@
 """Offline topic classifier. Passage evidence is internal only; persist topic identity, not answer references.
-No external model, network, generated explanations or inference from exam names.
+No external model, network or generated explanations. Explicit exam scope limits candidates only.
 """
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -34,7 +34,7 @@ def lexical_root(w):
     return w
 
 def lexical_terms(s):
-    return [intern(lexical_root(w)) for w in terms(s) if not w.isdigit() and len(w)>=4]
+    return [intern(lexical_root(w)) for w in terms(s) if not w.isdigit() and len(w)>=3]
 
 def lexical_grams(s):
     w=lexical_terms(s)
@@ -45,7 +45,7 @@ def concepts(s):
     return (tuple(w[i:i+n]) for n in (1,2,3) for i in range(len(w)-n+1))
 
 def phrase(s): return ' '.join(words(s))
-NEG=re.compile(r'\b(?:incorrect[ao]s?|fals[ao]s?|excepto|no es|no se|no corresponde|no pertenece|no forma|no incluye|no constituye|no esta|no seria)\b')
+NEG=re.compile(r'\b(?:incorrect[ao]s?|fals[ao]s?|excepto|no)\b')
 GENERIC=re.compile(r'\b(?:todas las anteriores|ninguna de las anteriores|ambas|a y b|b y c|a y c|todas son|ninguna es)\b')
 
 @dataclass(frozen=True)
@@ -68,8 +68,8 @@ class Match:
     reason:str=''
 
 class TopicIndex:
-    def __init__(self, fragments, names):
-        self.names=names; self.results={}; self.docs=[]; self.postings=defaultdict(list); self.df=Counter()
+    def __init__(self, fragments, names, scoped=False):
+        self.names=names; self.scoped=scoped; self.results={}; self.docs=[]; self.postings=defaultdict(list); self.df=Counter()
         self.topic_counts=defaultdict(Counter); self.topic_lengths=Counter(); self.topic_docs=defaultdict(list); self.concept_cache={}; self.lexical=defaultdict(Counter); self.lexical_df=Counter()
         for tid,ref,body in fragments:
             self.lexical[tid].update(lexical_grams(body)); self.topic_counts[tid].update(concepts(body)); self.topic_lengths[tid]+=len(concept_terms(body))
@@ -90,7 +90,8 @@ class TopicIndex:
         key=(q.stem,tuple(q.options.items()),q.review,solution)
         if key not in self.results:
             if len(self.results)>=4000: self.results.clear()
-            result=self._find(q,solution)
+            result=self._scoped_subject(q,solution) if self.scoped else None
+            if result is None: result=self._find(q,solution)
             # The legacy ranking can be dominated by a long distractor. Require
             # actual evidence from the stem or official answer before accepting it.
             if result.state in ('strong','topic') and result.candidates:
@@ -103,6 +104,61 @@ class TopicIndex:
             self.results[key]=result
         return self.results[key]
 
+    def _scoped_subject(self,q,solution):
+        """Recover subject matches without letting distractors choose the topic.
+
+        Scope is an explicit exam constraint, never positive evidence. Require
+        corroboration in the text, a distinct subject signal and a clear margin.
+        Short questions and negative questions emphasize the subject in the stem.
+        """
+        if q.review or not q.stem.strip() or solution not in q.options or not self.lexical: return None
+        st=lexical_grams(q.stem); at=lexical_grams(q.options[solution])
+        generic=bool(GENERIC.search(phrase(q.options[solution])))
+        negative=bool(re.search(r'\b(?:no|excepto|falsa|falso|incorrecta|incorrecto)\b',phrase(q.stem)))
+        if generic: at=set()
+        opts=set().union(*(lexical_grams(v) for v in q.options.values()))
+        N=len(self.lexical)
+        if N<2: return None  # a single declared topic is not evidence by itself
+        def weight(g):
+            df=self.lexical_df[g]
+            return (log(1+(N-df+.5)/(df+.5)) if df else 0)*(2.0 if len(g)==2 else 1)
+        def evidence(bag,gs):
+            return sum(weight(g)*(1+.18*min(4,log(bag[g]))) for g in gs if bag[g])
+        titles={tid:lexical_grams(self.names[tid]) for tid in self.lexical}
+        ranked=[]
+        for tid,bag in self.lexical.items():
+            direct_st=evidence(bag,st); direct_at=evidence(bag,at-st)
+            direct=direct_st+(0.0 if negative else .72)*direct_at
+            # Only body-corroborated title expressions; common title terms receive
+            # no boost if another document title also contains them.
+            title_hits={g for g in st & titles[tid] if bag[g] and all(g not in t for k,t in titles.items() if k!=tid)}
+            title_score=sum(weight(g)*(2.5 if len(g)==2 else 1.0) for g in title_hits)
+            aux=min(direct*.15,.12*evidence(bag,opts-st-at))
+            # With a generic stem, all alternatives can establish the common
+            # subject, but not a single distractor. Require repeated overlap.
+            shared_options=Counter(g for v in q.options.values() for g in lexical_grams(v))
+            shared={g for g,c in shared_options.items() if c>=2 and g not in st and g not in at}
+            context=min(direct*.25,.3*evidence(bag,shared))
+            ranked.append((direct+title_score+aux+context,tid,direct_st,direct_at,title_hits))
+        ranked.sort(key=lambda x:(-x[0],x[1])); score,tid,stem_score,answer_score,title_hits=ranked[0]
+        runner=ranked[1][0]; bag=self.lexical[tid]; margin=score-runner
+        primary=st if negative else st|at
+        matched={g for g in primary if bag[g]}; exclusive={g for g in matched if self.lexical_df[g]==1}
+        stem_exclusive=exclusive&st
+        distinctive_phrase=any(len(g)==2 for g in stem_exclusive)
+        acronyms={lexical_root(w.lower()) for w in re.findall(r'\b[A-ZÁÉÍÓÚÑ]{3,8}\b',q.stem) if w.lower() not in STOP}
+        repeated_subject=any(len(g)==1 and (len(g[0])>=5 or g[0] in acronyms) and (bag[g]>=2 or self.topic_counts[tid][g]>=2) for g in stem_exclusive)
+        title_phrase=any(len(g)==2 for g in title_hits)
+        anchors={g for g in matched if len(g)==1}
+        # Allow a very short named disorder only when repeated in one source,
+        # exclusive there, and contrasted against every other declared topic.
+        short_subject=repeated_subject and len({g for g in st if len(g)==1})<=5 and stem_score>=1.15 and margin>=max(1.0,.48*score)
+        direct_ok=(len(anchors)>=2 and (distinctive_phrase or title_phrase or len(exclusive)>=2) and score>=2.4 and margin>=max(1.1,.30*score) and (stem_score>=1.1 or (not negative and answer_score>=2.5)))
+        if not (direct_ok or short_subject): return None
+        candidate=self.topic_candidate(tid,q,q.options[solution],score)
+        if candidate is None: return None
+        return Match('topic',(candidate,), 'Tema identificado por evidencia textual contrastada dentro del ámbito declarado.')
+
     def _lexical_fallback(self,q,solution,previous):
         """Rank document-wide evidence, independently of exact passage boundaries.
 
@@ -111,7 +167,7 @@ class TopicIndex:
         """
         if q.review or not q.stem.strip() or solution not in q.options or len(self.lexical)<2: return previous
         answer=q.options[solution]; st=lexical_grams(q.stem); at=lexical_grams(answer)
-        if GENERIC.search(phrase(answer)): at=set()
+        if GENERIC.search(phrase(answer)) or NEG.search(phrase(q.stem)): at=set()
         opts=set().union(*(lexical_grams(v) for k,v in q.options.items() if k!=solution)) if q.options else set()
         query=st|at
         if len({g for g in query if len(g)==1})<2: return previous
@@ -205,7 +261,8 @@ class TopicIndex:
         for text in q.options.values():
             v,a=self.concept_scores(text); opts.update(v)
             for tid,gs in a.items(): oa[tid].update(gs)
-        totals={tid:stem[tid]+.65*ans[tid]+.30*opts[tid] for tid in self.topic_counts}
+        negative=bool(re.search(r'\b(?:no|excepto|falsa|falso|incorrecta|incorrecto)\b',phrase(q.stem)))
+        totals={tid:stem[tid]+(.10 if negative else .65)*ans[tid]+min(.15*opts[tid],.20*(stem[tid]+(.10 if negative else .65)*ans[tid])) for tid in self.topic_counts}
         ranked=sorted(totals,key=lambda tid:(-totals[tid],tid)); top=ranked[0]; value=totals[top]; margin=value-totals[ranked[1]]
         anchors=sa[top]|aa[top]|oa[top]; unique={g[0] for g in anchors if len(g)==1}; has_phrase=any(len(g)>1 for g in anchors)
         # A negative question or a short/generic answer can identify its subject,
@@ -215,19 +272,19 @@ class TopicIndex:
         direct_phrase=any(len(g)>=2 and self.topic_counts[top][g] and self.concept_weights(g).get(top,0)>=.85 for g in sa[top]|aa[top])
         precise_term=any(len(g)==1 and len(g[0])>=5 and self.topic_counts[top][g]>=4 and all(not c[g] for tid,c in self.topic_counts.items() if tid!=top) for g in aa[top]|sa[top])
         reliable=(value>=7 and margin>=max(2.5,value*.26) and (has_phrase or len(unique)>=3)
-                  and (stem[top]>=2 or ans[top]>=4 or opts[top]>=12)
+                  and (stem[top]>=2 or (not negative and ans[top]>=4))
                   and (answer_present or generic or stem[top]>=9))
         # Short questions often use a unique clinical/legal expression; require a
         # clear contrast plus direct phrase or repeated distinctive source term.
-        reliable = reliable or (value>=4 and margin>=max(2.2,value*.42) and direct_phrase and (stem[top]>=2 or ans[top]>=2) and (answer_present or generic or stem[top]>=3))
-        reliable = reliable or (value>=3.5 and margin>=max(2.5,value*.55) and precise_term and len(unique)>=2 and (stem[top]>=1 or ans[top]>=1.5))
+        reliable = reliable or (value>=4 and margin>=max(2.2,value*.42) and direct_phrase and (stem[top]>=2 or (not negative and ans[top]>=2)) and (answer_present or generic or stem[top]>=3))
+        reliable = reliable or (value>=3.5 and margin>=max(2.5,value*.55) and precise_term and len(unique)>=2 and (stem[top]>=1 or (not negative and ans[top]>=1.5)))
         # Low-scoring short questions can still be attributed when the original
         # paragraph supports both sides of the query. This is classification, not
         # verification (in particular, a negative question is not a proof).
         selected=None
         if not reliable and value>=3.5 and margin>=2.0:
             selected=self.topic_candidate(top,q,answer,value)
-            if selected and selected.coverage>=.30 and selected.answer_coverage>=.85 and selected.anchors>=2 and len(anchors)>=2:
+            if selected and (not negative or stem[top]>=2) and selected.coverage>=.30 and selected.answer_coverage>=.85 and selected.anchors>=2 and len(anchors)>=2:
                 reliable=True
             distinctive_stem_phrase=any(len(g)>=2 and all(not c[g] for tid,c in self.topic_counts.items() if tid!=top) for g in sa[top])
             if selected and distinctive_stem_phrase and stem[top]>=3 and stem[top]>=max((stem[k] for k in ranked[1:]),default=0)+2.5:
@@ -235,7 +292,7 @@ class TopicIndex:
         # A literal question match can lead to a list split across Word paragraphs.
         # Require both a distinct local reference and the official answer literally
         # present next to it, and do not infer a topic from the title of the exam.
-        if not reliable and literal.candidates and value>=3.5 and margin>=1.5:
+        if not reliable and not negative and literal.candidates and value>=3.5 and margin>=1.5:
             c=literal.candidates[0]; local_margin=c.score-(literal.candidates[1].score if len(literal.candidates)>1 else 0)
             if c.topic_id==top and c.coverage>=.60 and c.anchors>=3 and local_margin>=6 and self.context_has_answer(c,answer) and not GENERIC.search(phrase(answer)):
                 selected=c; reliable=True
@@ -294,24 +351,30 @@ class TopicIndex:
 
 def library_state(storage):
     with storage.connection() as db:
-        rows=db.execute('SELECT id,digest,name,number FROM study_topics ORDER BY id').fetchall()
+        rows=db.execute('SELECT id,digest,name,number,updated,status FROM study_topics ORDER BY id').fetchall()
     # Names are live in storage; changing a title also invalidates the search cache.
     return sha256(json.dumps(rows,ensure_ascii=False).encode()).hexdigest()
 
 _CACHE={}
-def get_index(storage,state=None):
-    state=state or library_state(storage); key=str(storage.path)
+def get_index(storage,state=None,ids=None):
+    state=state or library_state(storage); key=(str(storage.path),state,None if ids is None else tuple(sorted(ids)))
     cached=_CACHE.get(key)
-    if cached and cached[0]==state: return cached[1]
+    if cached is not None: return cached
     with storage.connection() as db:
-        names={i:n for i,n in db.execute('SELECT id,name FROM study_topics')}
-        rows=db.execute('SELECT topic_id,reference,text FROM study_fragments ORDER BY topic_id,ordinal').fetchall()
-    idx=TopicIndex(rows,names); _CACHE.clear(); _CACHE[key]=(state,idx); return idx
+        names={i:n for i,n in db.execute('SELECT id,name FROM study_topics') if ids is None or i in ids}
+        rows=[r for r in db.execute('SELECT topic_id,reference,text FROM study_fragments ORDER BY topic_id,ordinal') if r[0] in names]
+    idx=TopicIndex(rows,names,scoped=ids is not None)
+    # Cache only the latest library state and a bounded number of scoped indexes.
+    for old in list(_CACHE):
+        if old[:2]!=key[:2]: del _CACHE[old]
+    if len(_CACHE)>=3: _CACHE.pop(next(iter(_CACHE)))
+    _CACHE[key]=idx
+    return idx
 
 
 def signature(payload,state):
     from .topic_progress import source_identity
-    return sha256(json.dumps(['08C8-classification',state,source_identity(payload),payload.get('key')],ensure_ascii=False).encode()).hexdigest()
+    return sha256(json.dumps(['08C9-classification',state,source_identity(payload),payload.get('key'),(payload.get('config') or {}).get('name')],ensure_ascii=False).encode()).hexdigest()
 
 
 def exclusion_identity(payload,number):
@@ -329,16 +392,19 @@ def sync_attempt(storage,aid,state=None,idx=None,force=False,progress=None):
     if prev and prev[0]==sig and not force: return 0
     config=ExamConfig(**payload['config']); key=payload.get('key',[])
     if len(key)!=config.size: return 0
-    qs={q.number:q for q in QuestionnaireLibrary(storage).load(payload['questionnaire_ref'])[2]}
+    filename,data,questions,warnings=QuestionnaireLibrary(storage).load(payload['questionnaire_ref'])
+    qs={q.number:q for q in questions}
+    from .topic_scope import resolve_scope
+    scope=resolve_scope(storage,config.name,filename,data)
     links={n:l for n,l in storage.topic_links(aid).get(aid,{}).items() if l.get('method','manual')=='manual'}
     # A questionnaire from a different exam must not be used by matching its first numbers.
     valid={config.number(i) for i in range(config.size)}
-    if set(qs)-valid:
+    if set(qs)-valid or scope.blocked:
         storage.replace_topic_links(aid,links)
         with storage.connection() as db: db.execute('INSERT INTO topic_link_runs VALUES (?,?) ON CONFLICT(attempt_id) DO UPDATE SET signature=excluded.signature',(aid,sig))
         return len(links)
     if progress: progress(payload['config']['name'],0,len(key))
-    idx=idx or get_index(storage,state)
+    idx=get_index(storage,state,scope.ids) if scope.ids is not None else (idx or get_index(storage,state))
     for i,solution in enumerate(key):
         if progress and i%15==0: progress(payload['config']['name'],i,len(key))
         n=config.number(i)
@@ -357,3 +423,53 @@ def sync_all(storage,force=False,progress=None):
         count+=sync_attempt(storage,a.id,state,idx,force,progress)
     return count
 
+
+
+def classification_diagnostics(storage):
+    """Read-only inspection of archived inputs and text indexing, not answer justification."""
+    from .topic_scope import resolve_scope, topic_number
+    from .topic_progress import EVALUABLE
+    with storage.connection() as db:
+        rows=db.execute("SELECT t.name,t.number,t.filename,t.status,COUNT(f.ordinal),COALESCE(SUM(LENGTH(f.text)),0),COALESCE((SELECT SUBSTR(h.text,1,300) FROM study_fragments h WHERE h.topic_id=t.id ORDER BY h.ordinal LIMIT 1),'') FROM study_topics t LEFT JOIN study_fragments f ON f.topic_id=t.id GROUP BY t.id ORDER BY t.number,t.name").fetchall()
+    lines=['LECTURA DEL TEMARIO']
+    for name,num,filename,status,fragments,size,heading in rows:
+        n=topic_number(num,name,filename,heading)
+        label=f'Tema {n} · ' if n is not None else ''
+        lines.append(f'{label}{name}: {fragments} fragmentos, {size:,} caracteres · '+{'ready':'Texto disponible','partial':'Texto parcial','pending':'Sin texto'}.get(status,status))
+    if not rows: lines.append('No hay temas guardados.')
+    lines.extend(['','LECTURA DE SIMULACROS'])
+    links=storage.topic_links()
+    for a in completed_attempts(storage.attempts()):
+        p=storage.load_attempt(a.id); ref=p.get('questionnaire_ref'); lines.append(''); lines.append(a.config.name)
+        if not ref:
+            lines.append('Sin documento de enunciados vinculado.'); continue
+        try:
+            filename,data,qs,warnings=QuestionnaireLibrary(storage).load(ref)
+            scope=resolve_scope(storage,a.config.name,filename,data)
+            expected={a.config.number(i) for i in range(a.config.size)}; actual={q.number for q in qs}; keys=p.get('key',[])
+            lines.append(f'Enunciados: {len(qs)}/{len(expected)} · Soluciones guardadas: {sum(v in a.config.letters or v=='X' for v in keys)}/{len(expected)} · Enunciados pendientes de revisión: {sum(q.review for q in qs)}')
+            lines.append('Ámbito: '+scope.label)
+            if scope.conflict: lines.append('El título del simulacro y el del documento indican temas diferentes. Clasificación automática suspendida.')
+            if scope.missing: lines.append('Temas no encontrados: '+', '.join(map(str,scope.missing)))
+            if scope.unreadable: lines.append('Temas sin texto: '+', '.join(map(str,scope.unreadable)))
+            if scope.duplicate: lines.append('Numeración de temas duplicada: '+', '.join(map(str,scope.duplicate)))
+            if actual-expected: lines.append('Numeración incompatible: '+', '.join(sorted(actual-expected)))
+            if expected-actual: lines.append('Enunciados ausentes: '+', '.join(sorted(expected-actual)))
+            if warnings: lines.extend(warnings)
+            evaluable=[r for r in a.result.rows if r.status in EVALUABLE]; linked=links.get(a.id,{})
+            lines.append(f'Preguntas evaluables vinculadas: {sum(r.number in linked for r in evaluable)}/{len(evaluable)}')
+            by_topic=Counter(linked[r.number]['topic_name'] for r in evaluable if r.number in linked)
+            if by_topic: lines.append('Distribución: '+' · '.join(f'{name}: {n}' for name,n in sorted(by_topic.items())))
+            if not scope.blocked and not (actual-expected):
+                by_number={q.number:q for q in qs}; causes=Counter()
+                for r in evaluable:
+                    if r.number in linked: continue
+                    q=by_number.get(r.number)
+                    if q is None: causes['Sin enunciado']+=1
+                    elif q.review: causes['Enunciado pendiente de revisión']+=1
+                    elif r.solution not in q.options: causes['Letra oficial no disponible entre las alternativas']+=1
+                    else: causes['Sin coincidencia suficientemente fiable o vínculo excluido']+=1
+                if causes: lines.append('Sin vincular: '+' · '.join(f'{name}: {n}' for name,n in causes.items()))
+            if scope.blocked: lines.append('No se asignan temas automáticos hasta resolver estas incidencias. Se conservan los vínculos manuales.')
+        except Exception as e: lines.append('No se pudo leer el documento archivado: '+str(e))
+    return '\n'.join(lines)

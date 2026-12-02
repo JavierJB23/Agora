@@ -142,7 +142,7 @@ class ReviewPage(QWidget):
         if self.view=='topic':
             h=QHBoxLayout(); self.topic_filter=SafeComboBox()
             for name,val in [('Todas',None),('Aciertos','Acierto'),('Errores','Error'),('En blanco','En blanco')]: self.topic_filter.addItem(name,val)
-            h.addWidget(self.topic_filter); h.addWidget(action('Actualizar temas',self.update_topics,'softAction')); self.root.addLayout(h); self.topic_filter.currentIndexChanged.connect(self.refresh_list)
+            h.addWidget(self.topic_filter); h.addWidget(action('Actualizar temas',self.update_topics,'softAction')); h.addWidget(action('Diagnóstico de lectura',self.show_reading_diagnostics,'softAction')); self.root.addLayout(h); self.topic_filter.currentIndexChanged.connect(self.refresh_list)
         self.items=QVBoxLayout(); self.root.addLayout(self.items); self.root.addStretch(); self.search.setText(self.last_query if self.view=='exam' else self.topic_query); self.refresh_list()
     def switch(self,view):
         if self.view=='exam': self.last_query=self.search.text()
@@ -173,6 +173,19 @@ class ReviewPage(QWidget):
         finally: QApplication.restoreOverrideCursor()
         self.refresh_list()
 
+    def show_reading_diagnostics(self):
+        from .topic_classifier import classification_diagnostics
+        dlg=QDialog(self); dlg.setWindowTitle('Diagnóstico de lectura'); dlg.resize(850,650)
+        layout=QVBoxLayout(dlg); layout.addWidget(text('Diagnóstico de lectura','heading'))
+        layout.addWidget(text('Comprueba qué texto está disponible y si los enunciados coinciden con el simulacro. No se muestran explicaciones ni referencias de soluciones.','muted',True))
+        body=QTextBrowser()
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try: body.setPlainText(classification_diagnostics(self.storage))
+        except Exception as e: body.setPlainText('No se pudo completar el diagnóstico: '+str(e))
+        finally: QApplication.restoreOverrideCursor()
+        layout.addWidget(body,1)
+        buttons=QHBoxLayout(); buttons.addWidget(action('Copiar diagnóstico',lambda:QApplication.clipboard().setText(body.toPlainText()),'softAction')); buttons.addStretch(); buttons.addWidget(action('Cerrar',dlg.reject,'primary')); layout.addLayout(buttons); dlg.exec()
+
     def render_topic_list(self,attempts):
         from .topics import TopicLibrary
         from .topic_progress import review_groups
@@ -182,7 +195,7 @@ class ReviewPage(QWidget):
         entries=TopicLibrary(self.storage).entries(sort='number'); groups=review_groups(attempts,self.storage.topic_links()); query=self.search.text(); mode=self.topic_filter.currentData()
         self.recovery_notice(attempts)
         total=sum(len(v) for v in groups.values()); unknown=len(groups.get('',[]))
-        self.items.addWidget(text(f'Clasificación automática por contenido · {total-unknown}/{total} preguntas evaluables vinculadas · {unknown} sin tema. Las preguntas dudosas quedan sin tema vinculado.','muted',True))
+        self.items.addWidget(text(f'Clasificación automática por contenido y ámbito declarado · {total-unknown}/{total} preguntas evaluables vinculadas · {unknown} sin tema. Las preguntas dudosas quedan sin tema vinculado. Si falta algún tema del ámbito declarado, no se realizan asignaciones automáticas. Usa Diagnóstico de lectura si faltan asociaciones.','muted',True))
         incomplete=[t['name'] for t in entries if t.get('status') in ('pending','partial')]
         if incomplete: self.items.addWidget(text('Temas con texto pendiente o parcial: '+', '.join(incomplete)+'. Comprueba los documentos en Mi temario.','muted',True))
         entries=entries+[dict(id='',name='Sin tema vinculado',number='',category='')]
