@@ -186,3 +186,6 @@ FIX06: usuario subsana asociación/nombre erróneo de simulacro; quedan 23 pregu
 
 ## BLOCK 08C FIX08 — v0.8.11
 FIX07: 22 preguntas sin tema, una recuperada. Se añade motor neuronal multilingüe MiniLM local como recuperación de casos no vinculados, índice incremental de vectores, diagnóstico del motor, actualización que invalida caché en memoria y progreso visible durante indexación. Descarga y prueba de inferencia durante GitHub Actions y smoke del EXE. Sin E5 ni explicaciones. Validación comercial pendiente de precisión y rendimiento reales.
+
+### FIX09 — v0.8.12 (en validación)
+Recuperación centrada en la solución oficial, contraste semántico independiente y diagnóstico persistente. No avanzar a BLOCK 09 hasta validar cobertura y precisión temática con temarios reales diversos. No forzar asignaciones ambiguas.
