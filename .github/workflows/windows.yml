@@ -27,21 +27,61 @@ jobs:
       - name: Preparar motor OCR local incluido en el EXE
         shell: pwsh
         run: |
-          choco install tesseract --version=5.5.3.20260724 --yes --no-progress --allow-downgrade
-          if ($LASTEXITCODE -notin @(0, 1641, 3010)) { throw "No se pudo instalar Tesseract: $LASTEXITCODE" }
+          # Download a fixed upstream release, not the Chocolatey package index.
+          # SHA-256 values are published in the corresponding Chocolatey VERIFICATION.txt.
+          $releases = @(
+            @{ Version = '5.5.3.20260724'; Url = 'https://github.com/tesseract-ocr/tesseract/releases/download/5.5.3/tesseract-ocr-w64-setup-5.5.3.20260724.exe'; Sha256 = 'BEE9E3434BD94FD65387D9BE28CD467A41F61B1275383B55B0F59A1331270AE4' },
+            @{ Version = '5.5.0.20241111'; Url = 'https://github.com/tesseract-ocr/tesseract/releases/download/5.5.0/tesseract-ocr-w64-setup-5.5.0.20241111.exe'; Sha256 = 'F3FC4236425B690C8BE756F35793F77394EE004BE0A6460A440C754D892F68BC' }
+          )
+          $installer = Join-Path $env:RUNNER_TEMP 'agora-tesseract-setup.exe'
+          $selected = $null
+          foreach ($release in $releases) {
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+              if (Test-Path $installer) { Remove-Item $installer -Force }
+              try {
+                Write-Host "Descargando Tesseract $($release.Version), intento $attempt"
+                Invoke-WebRequest -Uri $release.Url -OutFile $installer -TimeoutSec 120 -ErrorAction Stop
+              } catch {
+                Write-Warning "No se pudo descargar $($release.Version): $_"
+                if ($attempt -lt 3) { Start-Sleep -Seconds (5 * $attempt) }
+                continue
+              }
+              $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
+              if ($hash -ne $release.Sha256) {
+                Remove-Item $installer -Force
+                throw "SHA-256 incorrecto para Tesseract $($release.Version); instalacion cancelada"
+              }
+              $selected = $release
+              break
+            }
+            if ($null -ne $selected) { break }
+          }
+          if ($null -eq $selected) { throw 'No se pudo descargar ninguna version verificada de Tesseract' }
+          Write-Host "Instalando Tesseract $($selected.Version)"
+          $process = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
+          if ($process.ExitCode -notin @(0, 1641, 3010)) { throw "No se pudo instalar Tesseract: $($process.ExitCode)" }
           $src = Join-Path $env:ProgramFiles 'Tesseract-OCR'
           if (-not (Test-Path (Join-Path $src 'tesseract.exe'))) { throw 'No se encuentra Tesseract' }
           New-Item -ItemType Directory -Path assets/ocr -Force | Out-Null
           Copy-Item (Join-Path $src '*') -Destination assets/ocr -Recurse -Force
           Get-ChildItem assets/ocr -Filter 'unins*.exe' | Remove-Item -Force
-          # Spanish printed text OCR is bundled alongside the existing English OCR.
-          if (-not (Test-Path assets/ocr/tessdata/spa.traineddata)) {
-            Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/spa.traineddata' -OutFile assets/ocr/tessdata/spa.traineddata
+          # Both languages are required, even when the installer omits one.
+          New-Item -ItemType Directory -Path assets/ocr/tessdata -Force | Out-Null
+          foreach ($lang in @('spa', 'eng')) {
+            $data = "assets/ocr/tessdata/$lang.traineddata"
+            if (-not (Test-Path $data -PathType Leaf)) {
+              Invoke-WebRequest -Uri "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/$lang.traineddata" -OutFile $data -TimeoutSec 120 -ErrorAction Stop
+            }
+            if (-not (Test-Path $data -PathType Leaf) -or (Get-Item $data).Length -eq 0) { throw "Faltan los datos OCR $lang" }
           }
-          if (-not (Test-Path assets/ocr/tessdata/spa.traineddata)) { throw 'Faltan los datos OCR spa' }
-          if (-not (Test-Path assets/ocr/tessdata/eng.traineddata)) { throw 'Faltan los datos OCR eng' }
-          & ./assets/ocr/tesseract.exe --tessdata-dir "$PWD/assets/ocr/tessdata" --list-langs
+          & ./assets/ocr/tesseract.exe --version
           if ($LASTEXITCODE -ne 0) { throw 'El motor OCR no funciona' }
+          $langs = & ./assets/ocr/tesseract.exe --tessdata-dir "$PWD/assets/ocr/tessdata" --list-langs
+          if ($LASTEXITCODE -ne 0) { throw 'El motor OCR no funciona' }
+          $langs | Write-Host
+          foreach ($lang in @('spa', 'eng')) {
+            if ($langs -notcontains $lang) { throw "Tesseract no reconoce el idioma $lang" }
+          }
       - name: Preparar modelo semántico multilingüe local
         run: python scripts/fetch_semantic_v8.py
       - run: python -m unittest discover -s tests -v
