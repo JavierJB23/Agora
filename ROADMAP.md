@@ -1,3 +1,11 @@
+# Estado actual — v0.8.9 BLOCK 08C FIX06
+
+- FIX06: lectura del PDF real comprobada; ámbito explícito limita candidatos y contraste léxico por contenido; diagnóstico de lectura de la biblioteca y simulacros. Clasificación real de temas 56–59 y EXE Windows pendientes de validación. No avanzar a BLOCK 09 ni declarar STABLE hasta verificar los datos reales.
+- FIX05: conservar la navegación y el visor por tema, que el usuario ha validado visualmente. QR sin modificaciones en FIX06.
+- Los ámbitos explícitos acotan la búsqueda; no se asigna por nombre de simulacro ni se inventan explicaciones o referencias.
+
+---
+
 # Estado actual — v0.8.2 BLOCK 08B FIX01
 
 - 08B: ajuste de selección directa de enunciados y revisión de rotulación incorrecta; validar en Windows. 08A y 07 siguen estables.

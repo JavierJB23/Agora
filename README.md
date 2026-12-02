@@ -1,3 +1,26 @@
+# Ágora v0.8.9 — BLOCK 08C — FIX06
+
+Revisión sobre FIX05; pendiente de validación Windows. Proyecto completo para sustituir los archivos del repositorio y lanzar manualmente **Compilar Agora Windows** en GitHub Actions. Hacer copia de `%LOCALAPPDATA%\Agora` con la aplicación cerrada antes de actualizar.
+
+## Cambios de FIX06
+- El clasificador reconoce ámbitos explícitos en el título del simulacro (por ejemplo, `23/24/25/37`) y en el encabezado o nombre del archivo de enunciados (`Temas 56-59`, `Temas 56, 57, 58 y 59`). No asigna preguntas por el número, el orden ni el título: cada asignación requiere evidencia textual del tema candidato. Sin un ámbito explícito se compara con el temario completo. Los vínculos automáticos fuera del ámbito se recalculan; los manuales y exclusiones se conservan. Si falta un tema, no tiene texto, hay numeración duplicada o el título contradice el documento, se suspende la asignación automática de ese simulacro hasta resolverlo. No se fuerza la clasificación de las dudas.
+- Contraste léxico dentro del ámbito, títulos corroborados por el texto, mejor manejo de siglas y preguntas negativas. Los distractores tienen peso limitado, y para una pregunta negativa predomina el sujeto del enunciado sobre la alternativa oficial que puede nombrar un trastorno distinto. No se cambia el solucionario ni se usa IA generativa.
+- **Repasar respuestas → Por temas → Diagnóstico de lectura**: texto disponible por tema (fragmentos, caracteres, estado), enunciados y soluciones guardadas por simulacro, ámbito detectado, incidencias de numeración/texto/documento, distribución de vínculos y causas de preguntas sin vincular. Se puede copiar el diagnóstico. No muestra explicaciones ni referencias de las soluciones. Si faltan enunciados asociados, se conserva la función explícita de recuperación de solucionarios.
+- El lector del temario todavía trabaja con el texto extraíble del PDF/Word; no se ha incorporado OCR de temarios escaneados. Revisar Mi temario → Consultar texto si aparecen archivos sin texto o parciales.
+- Nueva firma de clasificación: recalcula asociaciones anteriores sin alterar documentos, simulacros, notas, vínculos manuales ni exclusiones. No hay migración de SQLite ni nuevas dependencias. Se conservan el visor, los desplegables y el QR de FIX05.
+
+## Validación de FIX06
+1. Compilar y comprobar v0.8.9, persistencia de documentos y simulacros.
+2. Ir a Repasar respuestas → Por temas → Actualizar temas → Diagnóstico de lectura. Comprobar los temas 56–59 y el simulacro 23/24/25/37. Si el ámbito se bloquea, resolver la incidencia indicada (por ejemplo, numeración o enunciados ausentes) y actualizar.
+3. Verificar las preguntas del examen 56–59 una por una frente a sus documentos originales; comprobar especialmente que una pregunta negativa no queda asignada por el tema de una alternativa errónea. Un tema fuera del ámbito no se asigna automáticamente.
+4. Confirmar que se conservan Ver preguntas, navegación, animación y posición del scroll, estadísticas y QR.
+
+Prueba local con el PDF privado real: 107 enunciados, 321 alternativas y 107 respuestas oficiales coinciden individualmente con la extracción independiente del texto del PDF; cero diferencias; ámbito 56–59 reconocido. No se dispone de los cuatro documentos reales del temario ni de la base de datos del usuario; no se certifica el porcentaje de clasificación del ejercicio. No se incluye el PDF privado en el ZIP. Validación del EXE Windows y Qt pendiente.
+
+---
+
+## Historial anterior
+
 # Ágora v0.8.8 — BLOCK 08C — FIX05
 
 Revisión sobre FIX04, todavía en validación. ZIP completo para sustituir los archivos del repositorio y lanzar manualmente **Compilar Agora Windows** en GitHub Actions. No requiere instalar Python en el ordenador del usuario. Mantener el directorio `.github` y todos los archivos de este paquete. Hacer copia de `%LOCALAPPDATA%\Agora` con la aplicación cerrada antes de actualizar.

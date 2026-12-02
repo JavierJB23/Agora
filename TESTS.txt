@@ -1,3 +1,12 @@
+v0.8.9 BLOCK 08C FIX06 — validación local (Linux, sin PySide6)
+- Sintaxis de agora, main, scripts y tests: correcta.
+- PDF privado real: 107/107 enunciados, 321/321 alternativas y 107/107 soluciones coinciden individualmente con una extracción independiente de la misma fuente; cero diferencias de texto tras normalización de espacios/Unicode. Sin advertencias del lector; ámbito 56–59 detectado. No se incluyen los archivos privados.
+- Pruebas de temas: 40 ejecutadas/descubiertas, 38 superadas, 2 omitidas (Qt); 14 regresiones nuevas de ámbito, exclusión de temas ajenos, conflicto, numeración, texto ausente, siglas, preguntas negativas y conservación de datos.
+- Enunciados: 16 descubiertas, 13 superadas y 3 omitidas (Qt). Repaso: 9 descubiertas, 6 superadas y 3 omitidas (Qt). Recuperación de enunciados: 4/4. QR: 8/8.
+- Total de las cinco suites dirigidas: 77 pruebas, 69 superadas, 8 omitidas por falta de Qt, 0 fallos. No se ha repetido la suite completa de todos los módulos ni compilado el EXE Windows; GitHub Actions ejecutará la suite completa.
+- Faltan los documentos originales de los temas 56–59 y la base de datos del usuario. La prueba del PDF real verifica extracción, no precisión de clasificación real.
+
+=== Historial anterior ===
 v0.8.8 BLOCK 08C FIX05 — validación local (Linux, sin PySide6)
 - Compilación sintáctica de agora, main, scripts y tests: correcta. Nombre del artefacto GitHub verificado: Agora-v0.8.8-BLOCK08C-FIX05-Windows-r1-a1 (ejemplo).
 - Primera suite completa durante la revisión: 253 pruebas, 200 correctas, 52 omitidas por falta de Qt, 1 fallo de carrera en QR. El fallo se corrigió y se repitieron las pruebas afectadas. No se ha repetido toda la suite tras la corrección.
