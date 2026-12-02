@@ -59,6 +59,11 @@ def smoke_test(report):
             marks = omr.scan(omr.align(images[0]), 0)
             if len(marks) != 120 or marks[0].suggestion != 'B':
                 raise RuntimeError('Prueba de lectura OMR incorrecta')
+            # Verify actual bundled semantic inference before publishing the EXE.
+            from agora.semantic_recovery import Encoder
+            vectors=Encoder().encode(['El corazón bombea sangre.','El músculo cardíaco impulsa sangre.','Saturno orbita el Sol.'])
+            if vectors.shape!=(3,384) or float(vectors[0]@vectors[1])<=float(vectors[0]@vectors[2]):
+                raise RuntimeError('Prueba semántica local incorrecta')
             # Exercise the bundled executable and language data, not merely the Python module.
             from agora.number_ocr import recognize
             sample = np.full((120,420),255,np.uint8)

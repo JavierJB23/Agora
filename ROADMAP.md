@@ -183,3 +183,6 @@ FIX04 validado parcialmente; clasificación 56–59 y scroll fallan según el us
 
 ## BLOCK 08C FIX07 — v0.8.10
 FIX06: usuario subsana asociación/nombre erróneo de simulacro; quedan 23 preguntas sin tema entre dos simulacros, una del ejercicio 56–59. Mejora genérica de recuperación local de evidencia, contraste por pasajes/párrafos contiguos y OCR de temario impreso, tratamiento de anotaciones separadas y marcas de color, recuperación de archivos existentes con Actualizar temas. Sin E5, sin API, sin explicaciones ni referencias de respuesta. Validar clasificación, no solo cobertura, en varias oposiciones; evitar forzar enlaces dudosos. Mantener BLOCK 08C en validación.
+
+## BLOCK 08C FIX08 — v0.8.11
+FIX07: 22 preguntas sin tema, una recuperada. Se añade motor neuronal multilingüe MiniLM local como recuperación de casos no vinculados, índice incremental de vectores, diagnóstico del motor, actualización que invalida caché en memoria y progreso visible durante indexación. Descarga y prueba de inferencia durante GitHub Actions y smoke del EXE. Sin E5 ni explicaciones. Validación comercial pendiente de precisión y rendimiento reales.
