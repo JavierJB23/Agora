@@ -1,3 +1,10 @@
+v0.9.0 BLOCK 08D FIX01 — validación local (Linux, sin PySide6)
+- Selección dirigida final: 187 pruebas descubiertas, 135 superadas, 52 omitidas por falta de Qt u otros requisitos locales, 0 errores/fallos. Incluye 7 pruebas nuevas de Entrenamiento/asignación manual, 2 nuevas pruebas HTTP de estado terminal, 1 prueba del JavaScript real con Node en tres escenarios y 1 nueva prueba Qt de flujo de entrenamiento pendiente de ejecución.
+- Generación: filtros y combinaciones, mezcla de temas, reserva, falta de preguntas, duplicados/soluciones contradictorias, enunciados dudosos, puntuación, borradores, historial separado y conservación de copia al eliminar originales. Asignación manual persiste tras actualizar temas y valida tema/pregunta existentes.
+- QR: estado HTTP de desconexión/caducidad con consulta no cacheada, bloqueo de envíos y JS real con navegador simulado. No validado en Safari físico.
+- Pruebas Qt y compilación Windows pendientes; GitHub ejecutará todas las pruebas existentes y nuevas, no se desactivan controles. No se modifica MiniLM ni se garantiza mayor cobertura automática.
+
+=== Historial anterior ===
 v0.8.9 BLOCK 08C FIX06 — validación local (Linux, sin PySide6)
 - Sintaxis de agora, main, scripts y tests: correcta.
 - PDF privado real: 107/107 enunciados, 321/321 alternativas y 107/107 soluciones coinciden individualmente con una extracción independiente de la misma fuente; cero diferencias de texto tras normalización de espacios/Unicode. Sin advertencias del lector; ámbito 56–59 detectado. No se incluyen los archivos privados.

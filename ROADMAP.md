@@ -1,3 +1,12 @@
+# Estado actual — v0.9.0 BLOCK 08D FIX01
+
+- FIX10B validado en compilación y cobertura 200/219; temas 56–59 107/107 vinculados. Precisión de asociaciones y generalización pendientes de prueba a ciegas.
+- 08D FIX01: QR terminal y recuperación de conexión, renombrado Soluciones guardadas, asignación temática manual persistente y módulo Entrenamiento (generación, borradores y resultados independientes).
+- Validar Windows, móvil físico y pruebas de un temario desconocido antes de declarar STABLE. No se modifican los umbrales de MiniLM ni se añade aprendizaje neuronal en esta revisión.
+- Plan de estudio y siguientes mejoras pendientes.
+
+---
+
 # Estado actual — v0.8.9 BLOCK 08C FIX06
 
 - FIX06: lectura del PDF real comprobada; ámbito explícito limita candidatos y contraste léxico por contenido; diagnóstico de lectura de la biblioteca y simulacros. Clasificación real de temas 56–59 y EXE Windows pendientes de validación. No avanzar a BLOCK 09 ni declarar STABLE hasta verificar los datos reales.

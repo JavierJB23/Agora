@@ -1,3 +1,24 @@
+# Ágora v0.9.0 — BLOCK 08D — FIX01
+
+Primera revisión de Entrenamiento, basada en v0.8.16 BLOCK 08C FIX10B (compilado por el usuario). Pendiente de validación Windows y móvil. Copiar `%LOCALAPPDATA%\Agora` con la aplicación cerrada antes de actualizar.
+
+## Cambios
+- QR: consulta de estado sin caché con identificador de petición; al desconectar o caducar se detiene el reloj y se muestra el mensaje correspondiente. Ante pérdida de comunicación, deja de simular la cuenta atrás, deshabilita los envíos y vuelve a comprobar al recuperar conexión o foco. No se altera el límite de sesión ni la protección del servidor.
+- Soluciones guardadas: nuevo nombre de la antigua biblioteca de plantillas de soluciones y sus acciones, avisos y destinos QR. No cambian los nombres de documentos existentes ni las tablas de SQLite. Los modelos y hojas físicas de respuestas siguen siendo independientes.
+- Repasar respuestas → Por temas: Asignar tema / Cambiar tema en la tabla y en el visor. Se selecciona un tema existente; el vínculo manual se conserva al actualizar las asociaciones automáticas. No se inventan referencias ni se modifica la corrección. El clasificador automático MiniLM de FIX10B permanece intacto.
+- Entrenamiento → Realizar simulacro: genera una selección aleatoria de preguntas originales de simulacros corregidos con enunciados legibles y solución oficial válida. General combina los temas disponibles (incluidas las preguntas sin tema); Por tema utiliza las preguntas vinculadas a ese tema. Configuración de preguntas ordinarias, reservas, 2–5 alternativas exactas y penalización, nombre opcional, filtros combinables de aciertos, errores y blancos. Se usa el último resultado original de cada pregunta literal; no se repiten preguntas idénticas ni se incluyen preguntas con soluciones oficiales contradictorias. Si faltan preguntas, informa del número disponible y no genera contenido nuevo. Se conserva el orden original de alternativas. Se distribuye la selección entre temas o simulacros cuando es posible.
+- Entrenamiento: permite contestar, dejar en blanco, anular, navegar y corregir usando el motor existente de puntuación y reservas. Guarda borradores y resultados en una tabla SQLite aditiva independiente; conserva una copia de enunciado, alternativas, solución y procedencia, incluso si se elimina el simulacro original. Los resultados no modifican Mis simulacros ni Mi progreso original. Repasar respuestas dentro de Entrenamiento reutiliza el visor de aciertos, errores y blancos.
+- Sin dependencias nuevas. Workflow de Windows intacto. No necesita internet en ejecución.
+
+## Validación
+1. Compilar y comprobar versión 0.9.0, conservación de datos y Soluciones guardadas en los dos correctores y biblioteca.
+2. Escanear QR, enviar varios archivos, desconectar desde PC y verificar mensaje en Safari. Repetir y dejar caducar; comprobar que no permite enviar después. Probar pérdida temporal de Wi-Fi y recuperación.
+3. Asignar una pregunta sin tema y cambiar otra ya asignada; actualizar temas y reiniciar, comprobar que siguen vinculadas y sus notas no cambian.
+4. Generar General y por tema, probar filtros combinados, alternativas y reservas; probar solicitud superior al banco. Responder, cerrar y reabrir borrador, corregir, abrir métricas y repasar respuestas. Comprobar que los simulacros y estadísticas originales no se alteran.
+5. Probar temario y examen desconocidos por el desarrollador. Mantener el clasificador actual como referencia; no se certifica precisión universal.
+
+---
+
 # Ágora v0.8.9 — BLOCK 08C — FIX06
 
 Revisión sobre FIX05; pendiente de validación Windows. Proyecto completo para sustituir los archivos del repositorio y lanzar manualmente **Compilar Agora Windows** en GitHub Actions. Hacer copia de `%LOCALAPPDATA%\Agora` con la aplicación cerrada antes de actualizar.
