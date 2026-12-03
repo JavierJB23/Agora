@@ -1,7 +1,7 @@
 """Result consultation and progress dashboard; no mutation of the saved attempt."""
 from PySide6.QtCore import Qt, QRectF, QPointF, QTimer, QVariantAnimation, QEasingCurve, QAbstractAnimation, QEventLoop
 from PySide6.QtGui import QPainter, QColor, QPen, QFont, QPainterPath
-from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QGridLayout,QFrame,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QSizePolicy,QApplication,QInputDialog,QMessageBox,QTextBrowser,QScrollArea,QProgressBar)
+from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QGridLayout,QFrame,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QSizePolicy,QApplication,QInputDialog,QMessageBox,QTextBrowser,QScrollArea,QProgressBar,QButtonGroup)
 from .controls import SafeComboBox
 from .review import item_for, items_for, question_html
 from .grading import format_number
@@ -94,7 +94,7 @@ class QuestionReview(QDialog):
         self.counter=text('','tileTitle'); self.counter.setAlignment(ALIGN.AlignCenter); top.addWidget(self.counter,0,1)
         nav=QHBoxLayout(); nav.addStretch(); self.previous=action('‹ Anterior',lambda:self.move(-1),'softAction'); self.next=action('Siguiente ›',lambda:self.move(1),'primary'); nav.addWidget(self.previous); nav.addWidget(self.next); top.addLayout(nav,0,2); l.addLayout(top)
         self.context=text('','muted',True); l.addWidget(self.context)
-        self.topic_label=text('','tag',True); l.addWidget(self.topic_label); self.topic_label.setVisible(topic_names is not None)
+        self.topic_label=text('','reviewTopic',True); self.topic_label.setAlignment(ALIGN.AlignCenter); self.topic_label.setStyleSheet('background:#F4D6E3;color:#75405B;border:1px solid #E8CEDB;border-radius:9px;padding:12px;font-size:19px;font-weight:700;'); l.addWidget(self.topic_label); self.topic_label.setVisible(topic_names is not None)
         self.body=QTextBrowser(); self.body.setOpenLinks(False); self.body.setOpenExternalLinks(False); l.addWidget(self.body,1)
         self.footer=text('','tileTitle',True); l.addWidget(self.footer)
         back=action('Volver',self.reject); back.setObjectName('reviewBack'); back.setFixedWidth(130); back.setStyleSheet('QPushButton#reviewBack {text-align:center;}'); l.addWidget(back,0,ALIGN.AlignHCenter)
@@ -330,18 +330,25 @@ class Distribution(QWidget):
 class ProgressPage(QWidget):
     def __init__(self,storage,go_home):
         super().__init__(); self.storage=storage; l=QVBoxLayout(self); l.setContentsMargins(0,0,0,0); l.setSpacing(14); l.addWidget(action('‹ Volver al inicio',go_home),0,ALIGN.AlignLeft); l.addWidget(text('Mi progreso','heading'))
+        nav=QHBoxLayout(); self.perspective_group=QButtonGroup(self); self.perspective_group.setExclusive(True); self.perspective_buttons={}; self.view='attempt'
+        for label,key in [('Por simulacro','attempt'),('Por temas','topic')]:
+            b=action(label,lambda checked=False,k=key:self.switch_view(k),'progressView'); b.setCheckable(True); b.setChecked(key==self.view)
+            b.setStyleSheet('QPushButton#progressView {background:#F4D6E3;color:#75405B;border:1px solid #E8CEDB;text-align:center;} QPushButton#progressView:checked {background:#A55379;color:white;border:1px solid #A55379;} QPushButton#progressView:focus {border:2px solid #75405B;}'); self.perspective_group.addButton(b); self.perspective_buttons[key]=b; nav.addWidget(b,1)
+        l.addLayout(nav)
         filters=QHBoxLayout(); self.period=SafeComboBox(); self.mode=SafeComboBox(); self.group=SafeComboBox()
         for name,val in [('Todo el historial',None),('Últimos 7 días',7),('Últimos 30 días',30),('Últimos 90 días',90)]: self.period.addItem(name,val)
         for name,val in [('Todos los correctores',None),('Manual','manual'),('Automático','automatic')]: self.mode.addItem(name,val)
-        for name,val in [('Por simulacro','attempt'),('Por semana','week'),('Por mes','month')]: self.group.addItem(name,val)
+        for name,val in [('Gráfica por simulacro','attempt'),('Gráfica por semana','week'),('Gráfica por mes','month')]: self.group.addItem(name,val)
         for widget in (self.period,self.mode,self.group): filters.addWidget(widget,1); widget.currentIndexChanged.connect(self.refresh)
-        self.search=search('Buscar simulacro…',self.refresh); filters.addWidget(self.search,2); l.addLayout(filters)
-        perspective=QHBoxLayout(); self.perspective=SafeComboBox(); self.perspective.addItem('Por simulacro','attempt'); self.perspective.addItem('Por tema','topic'); perspective.addWidget(self.perspective,1)
-        self.topic_search=search('Buscar tema…',self.refresh); self.topic_search.hide(); perspective.addWidget(self.topic_search,2); self.topic_update=action('Actualizar temas',self.update_topics,'softAction'); self.topic_update.hide(); perspective.addWidget(self.topic_update); perspective.addStretch(1); l.addLayout(perspective)
-        self.body=QVBoxLayout(); l.addLayout(self.body); l.addStretch(); self.perspective.currentIndexChanged.connect(self.refresh)
+        self.search=search('Buscar simulacro…',self.refresh); filters.addWidget(self.search,2)
+        self.topic_search=search('Buscar tema…',self.refresh); self.topic_search.hide(); filters.addWidget(self.topic_search,2); self.topic_update=action('Actualizar temas',self.update_topics,'softAction'); self.topic_update.hide(); filters.addWidget(self.topic_update); l.addLayout(filters)
+        self.body=QVBoxLayout(); l.addLayout(self.body); l.addStretch()
+    def switch_view(self,key):
+        if key==self.view: return
+        self.view=key; self.perspective_buttons[key].setChecked(True); self.refresh()
     def refresh(self,*_):
         clear(self.body)
-        by_topic=self.perspective.currentData()=='topic'; self.topic_search.setVisible(by_topic); self.topic_update.setVisible(by_topic); self.group.setVisible(not by_topic); self.search.setVisible(not by_topic)
+        by_topic=self.view=='topic'; self.topic_search.setVisible(by_topic); self.topic_update.setVisible(by_topic); self.group.setVisible(not by_topic); self.search.setVisible(not by_topic)
         try:
             attempts=filter_attempts(completed_attempts(self.storage.attempts()),self.period.currentData(),self.mode.currentData(),'' if by_topic else self.search.text())
             if by_topic:

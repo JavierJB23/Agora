@@ -6,7 +6,7 @@ from .models_ui import ModelSpinBox
 from .progress_ui import text,action,panel,clear,result_summary,sync_topics_visible
 from .grading import ExamConfig,evaluate,format_number
 from .topics import TopicLibrary
-from .training import TrainingStore,TrainingDraft,training_limits,bank,eligible,generate,questions_for,finish,answer_state,progress_groups,topic_labels
+from .training import TrainingStore,TrainingDraft,training_limits,bank,eligible,generate,questions_for,finish,answer_state,progress_groups,topic_labels,topic_availability,training_date
 from .topic_progress import EVALUABLE
 from .progress import matches
 
@@ -43,16 +43,21 @@ class TrainingSpinBox(ModelSpinBox):
         if not valid: self.lineEdit().setText(self.fixup(self.lineEdit().text()))
         return valid and not self.warning_pending
 
+def topic_title(t):
+    number=str(t.get('number','') or ''); name=t['name']; prefix='Tema '+number
+    return name if not number or name.casefold()==prefix.casefold() or name.casefold().startswith(prefix.casefold()+' ') else prefix+' · '+name
+
 class TopicChoice(QPushButton):
     """Full-width selectable card with a wrapping title and visible check state."""
-    def __init__(self,title,checked):
-        super().__init__(); self.setObjectName('trainingTopicCard'); self.setAccessibleName(title); self.setToolTip(title)
+    def __init__(self,title,checked,count=0):
+        super().__init__(); self.setObjectName('trainingTopicCard'); self.setAccessibleName(title); self.setToolTip(title+f" · {count} preguntas disponibles")
         self.setCheckable(True); self.setChecked(checked); self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Minimum); self.setMinimumHeight(48)
         row=QHBoxLayout(self); row.setContentsMargins(12,9,12,9); row.setSpacing(12)
         self.mark=text(''); self.mark.setFixedSize(26,26); self.mark.setAlignment(Qt.AlignmentFlag.AlignCenter); row.addWidget(self.mark)
         self.title=text(title,wrap=True); self.title.setMinimumWidth(0); policy=QSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred); policy.setHeightForWidth(True); self.title.setSizePolicy(policy); row.addWidget(self.title,1)
-        for child in (self.mark,self.title): child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.count_label=text(f'{count} pregunta' if count==1 else f'{count} preguntas'); self.count_label.setAlignment(Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter); self.count_label.setStyleSheet('background:transparent;color:#75405B;font-weight:600;'); row.addWidget(self.count_label,0)
+        for child in (self.mark,self.title,self.count_label): child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setStyleSheet('QPushButton#trainingTopicCard {background:white;border:1px solid #E8CEDB;border-radius:12px;padding:0;} QPushButton#trainingTopicCard:hover {background:#FAEDF3;border-color:#C987A6;} QPushButton#trainingTopicCard:checked {background:#F4D6E3;border:1px solid #A55379;} QPushButton#trainingTopicCard:focus {border:2px solid #A55379;}')
         self.toggled.connect(self.refresh); self.refresh(checked)
     def refresh(self,checked):
@@ -60,16 +65,15 @@ class TopicChoice(QPushButton):
         self.title.setStyleSheet('background:transparent;color:#75405B;'+('font-weight:600;' if checked else ''))
 
 class TopicPicker(QDialog):
-    def __init__(self,parent,topics,selected):
+    def __init__(self,parent,topics,selected,counts=None):
         super().__init__(parent); self.setWindowTitle('Seleccionar temas'); self.resize(720,580)
-        self.topics=topics; self.selected=set(selected); self.items={}
+        self.topics=topics; self.selected=set(selected); self.items={}; self.counts=counts or {}
         root=QVBoxLayout(self); root.setContentsMargins(20,18,20,18); root.setSpacing(12); root.addWidget(text('Temas del entrenamiento','heading'))
         self.query=QLineEdit(); self.query.setPlaceholderText('Buscar por número o nombre del tema…'); self.query.setClearButtonEnabled(True); root.addWidget(self.query)
         self.scroll=QScrollArea(); self.scroll.setWidgetResizable(True); self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); root.addWidget(self.scroll,1)
         content=QWidget(); self.scroll.setWidget(content); cards=QVBoxLayout(content); cards.setContentsMargins(0,0,8,0); cards.setSpacing(7)
         for t in topics:
-            number=t.get('number',''); name=t['name']; prefix='Tema '+number; title=name if not number or name.casefold()==prefix.casefold() or name.casefold().startswith(prefix.casefold()+' ') else prefix+' · '+name
-            item=TopicChoice(title,t['id'] in self.selected); cards.addWidget(item); self.items[t['id']]=item; item.toggled.connect(self.changed)
+            item=TopicChoice(topic_title(t),t['id'] in self.selected,self.counts.get(t['id'],0)); cards.addWidget(item); self.items[t['id']]=item; item.toggled.connect(self.changed)
         self.empty=text('No hay temas que coincidan.','muted'); cards.addWidget(self.empty); self.empty.setVisible(not self.items); cards.addStretch()
         self.summary=text('','tileTitle',True); root.addWidget(self.summary)
         row=QHBoxLayout(); row.addWidget(action('General · todos los temas',self.general,'softAction')); row.addStretch(); row.addWidget(action('Cancelar',self.reject)); row.addWidget(action('Aplicar selección',self.accept,'primary')); root.addLayout(row)
@@ -78,7 +82,7 @@ class TopicPicker(QDialog):
         self.query.setFocus()
     def changed(self,*_):
         self.selected={tid for tid,item in self.items.items() if item.isChecked()}
-        n=len(self.selected); self.summary.setText(('1 tema seleccionado' if n==1 else f'{n} temas seleccionados') if n else 'General · todos los temas')
+        n=len(self.selected); total=sum(self.counts.get(t,0) for t in self.selected) if n else sum(self.counts.values()); self.summary.setText((('1 tema seleccionado' if n==1 else f'{n} temas seleccionados') if n else 'General · todos los temas')+f' · {total} '+('pregunta disponible' if total==1 else 'preguntas disponibles'))
     def filter(self,value):
         found=False
         for t in self.topics:
@@ -139,7 +143,7 @@ class TrainingPage(QWidget):
         for sid,stamp,p in self.store.entries():
             if p.get('corrected'): continue
             found=True; box=panel(self.root); box.addWidget(text(p['config']['name'],'tileTitle'))
-            done=sum(bool(a) for a in p['answers']); box.addWidget(text(f'{stamp} · {done}/{len(p["answers"])} contestadas o marcadas','muted',True)); h=QHBoxLayout()
+            done=sum(bool(a) for a in p['answers']); box.addWidget(text(f'{training_date(stamp)} · {done}/{len(p["answers"])} contestadas o marcadas','muted',True)); h=QHBoxLayout()
             h.addWidget(action('Continuar',lambda checked=False,i=sid,x=p:self.open(i,x),'primary')); h.addWidget(action('Eliminar',lambda checked=False,i=sid:self.delete(i,self.continue_list),'softAction')); box.addLayout(h)
         if not found: self.root.addWidget(text('No hay simulacros en curso guardados.','muted'))
         self.root.addStretch()
@@ -163,11 +167,11 @@ class TrainingPage(QWidget):
         except Exception as e: self.root.addWidget(text('No se pudo preparar el banco: '+str(e),'muted',True)); return
         p=panel(self.root); grid=QGridLayout(); p.addLayout(grid)
         self.topics=TopicLibrary(self.storage).entries(sort='number'); self.selected_topics=set(); self.topic=action('General · todos los temas  ›',self.choose_topics,'softAction')
-        self.topic_summary=text('','muted',True)
+        self.topic_summary=text('','tileTitle',True); self.topic_summary.setAlignment(Qt.AlignmentFlag.AlignCenter); self.topic_summary.setStyleSheet('font-size:18px;font-weight:700;color:#75405B;'); self.topic_summary.hide()
         self.count=TrainingSpinBox(0,500,0); self.reserve=TrainingSpinBox(0,100,0); self.adjusting=False
         self.count_limit=text(''); self.reserve_limit=text('')
         def number_cell(w,limit):
-            cell=QWidget(); row=QHBoxLayout(cell); row.setContentsMargins(0,0,0,0); row.setSpacing(6); row.addWidget(w,1); limit.setStyleSheet('color:#A55379;font-weight:700;'); limit.setFixedWidth(limit.fontMetrics().horizontalAdvance('máx.')+8); row.addWidget(limit); return cell
+            cell=QWidget(); row=QHBoxLayout(cell); row.setContentsMargins(0,0,0,0); row.setSpacing(6); w.setFixedWidth(130); row.addWidget(w); limit.setStyleSheet('color:#A55379;font-weight:700;'); limit.setFixedWidth(limit.fontMetrics().horizontalAdvance('máx.')+12); row.addWidget(limit); row.addStretch(); return cell
         self.options=SafeComboBox()
         for n in range(2,6): self.options.addItem(str(n),n)
         self.options.setCurrentIndex(1)
@@ -175,22 +179,28 @@ class TrainingPage(QWidget):
         for s in ('0','1/4','1/3','1/2','1'): self.penalty.addItem(s)
         self.penalty.setCurrentText('1/3')
         self.name=QLineEdit(); self.name.setMaxLength(120); self.name.setPlaceholderText('Nombre del simulacro (opcional)')
-        for i,(label,w) in enumerate((('Nombre',self.name),('Ámbito',self.topic),('',self.topic_summary),('Preguntas ordinarias',number_cell(self.count,self.count_limit)),('Preguntas de reserva',number_cell(self.reserve,self.reserve_limit)),('Opciones por pregunta',self.options),('Penalización por error',self.penalty))): grid.addWidget(text(label),i,0); grid.addWidget(w,i,1)
+        self.options.setFixedWidth(130); self.penalty.setFixedWidth(130)
+        self.name.setMaximumWidth(650); self.topic.setMaximumWidth(650); self.topic_summary.setMaximumWidth(650)
+        grid.setColumnStretch(1,1); grid.setColumnStretch(2,1); grid.setHorizontalSpacing(18); grid.setVerticalSpacing(10)
+        for i,(label,w) in enumerate((('Nombre',self.name),('Ámbito',self.topic),('',self.topic_summary),('Preguntas ordinarias',number_cell(self.count,self.count_limit)),('Preguntas de reserva',number_cell(self.reserve,self.reserve_limit)),('Opciones por pregunta',self.options),('Penalización por error',self.penalty))):
+            grid.addWidget(text(label),i,0); grid.addWidget(w,i,1)
+            if w in (self.options,self.penalty): grid.setAlignment(w,Qt.AlignmentFlag.AlignLeft)
+
         p.addWidget(text('Seleccionar preguntas','tileTitle')); h=QHBoxLayout(); h.setSpacing(8); self.filters={}
         for status in EVALUABLE:
             c=QPushButton({'Acierto':'Aciertos','Error':'Fallos','En blanco':'En blanco'}[status]); c.setCheckable(True); c.setChecked(True); c.setCursor(Qt.CursorShape.PointingHandCursor); c.setObjectName('trainingFilter'); c.setSizePolicy(QSizePolicy.Policy.Fixed,QSizePolicy.Policy.Fixed); c.setMinimumWidth(112); c.setStyleSheet('QPushButton#trainingFilter {text-align:center; border-radius:14px; padding:6px 15px; background:white; color:#75405B;} QPushButton#trainingFilter:hover {border-color:#A55379;} QPushButton#trainingFilter:checked {background:#F4D6E3; color:#75405B; border:1px solid #A55379; font-weight:600;}'); h.addWidget(c); self.filters[status]=c
             def update_filter(checked,c=c,status=status):
                 c.setText(('✓  ' if checked else '+  ')+{'Acierto':'Aciertos','Error':'Fallos','En blanco':'En blanco'}[status]); self.availability(reset=True)
             c.setText('✓  '+c.text()); c.toggled.connect(update_filter)
-        h.addStretch(); p.addLayout(h); self.start=action('Generar simulacro',self.start_exam,'primary'); p.addWidget(self.start)
+        h.addStretch(); p.addLayout(h); self.start=action('Generar simulacro',self.start_exam,'primary'); self.start.setMinimumWidth(240); self.start.setMaximumWidth(320); p.addWidget(self.start,0,Qt.AlignmentFlag.AlignLeft)
         self.options.currentIndexChanged.connect(lambda *_:self.availability(reset=True))
         self.reserve.valueChanged.connect(lambda *_:self.availability()); self.count.valueChanged.connect(lambda *_:self.availability())
         self.availability(reset=True); self.root.addStretch()
     def choose_topics(self):
-        dlg=TopicPicker(self,self.topics,self.selected_topics)
+        dlg=TopicPicker(self,self.topics,self.selected_topics,topic_availability(self.pool,self.options.currentData(),self.statuses()))
         if dlg.exec()==QDialog.DialogCode.Accepted:
             self.selected_topics=set(dlg.selected); n=len(self.selected_topics); self.topic.setText(('1 tema seleccionado  ›' if n==1 else f'{n} temas seleccionados  ›') if n else 'General · todos los temas  ›')
-            self.topic_summary.setText(', '.join(t['name'] for t in self.topics if t['id'] in self.selected_topics)); self.availability(reset=True)
+            self.topic_summary.setText('  ·  '.join(topic_title(t) for t in self.topics if t['id'] in self.selected_topics)); self.topic_summary.setVisible(bool(self.selected_topics)); self.availability(reset=True)
     def scope_name(self):
         if not self.selected_topics: return 'General · todos los temas'
         return ' + '.join(('Tema '+t['number']) if t.get('number') else t['name'] for t in self.topics if t['id'] in self.selected_topics)
@@ -265,7 +275,7 @@ class TrainingPage(QWidget):
         self.base('Repasar respuestas · Entrenamiento',self.home); found=False
         for sid,stamp,p in self.store.entries():
             if not p.get('corrected'): continue
-            found=True; c=ExamConfig(**p['config']); r=evaluate(c,p['key'],p['answers']); box=panel(self.root); box.addWidget(text(c.name,'tileTitle')); box.addWidget(text(f'{stamp} · Nota {format_number(r.grade)} / {c.maximum} · {r.correct} aciertos · {r.wrong} fallos · {r.blank} blancos','muted',True)); h=QHBoxLayout(); h.addWidget(action('Abrir',lambda checked=False,x=p:self.results(x),'primary')); h.addWidget(action('Eliminar',lambda checked=False,i=sid:self.delete(i,self.history),'softAction')); box.addLayout(h)
+            found=True; c=ExamConfig(**p['config']); r=evaluate(c,p['key'],p['answers']); box=panel(self.root); box.addWidget(text(c.name,'tileTitle')); box.addWidget(text(f'{training_date(stamp)} · Nota {format_number(r.grade)} / {c.maximum} · {r.correct} aciertos · {r.wrong} fallos · {r.blank} blancos','muted',True)); h=QHBoxLayout(); h.addWidget(action('Abrir',lambda checked=False,x=p:self.results(x),'primary')); h.addWidget(action('Eliminar',lambda checked=False,i=sid:self.delete(i,self.history),'softAction')); box.addLayout(h)
         if not found: self.root.addWidget(text('Todavía no hay entrenamientos corregidos.','muted'))
         self.root.addStretch()
     def delete(self,sid,callback):

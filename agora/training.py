@@ -4,6 +4,8 @@ Training snapshots are independent of the original attempts and their statistics
 from dataclasses import asdict
 import json, random, hashlib, unicodedata
 from copy import deepcopy
+from collections import Counter
+from datetime import datetime
 from .grading import ExamConfig, evaluate
 from .progress import completed_attempts
 from .questionnaires import QuestionnaireLibrary, Question
@@ -50,6 +52,19 @@ def topic_ids(topic):
 def eligible(items,topic,options,statuses):
     selected=topic_ids(topic)
     return [x for x in items if (not selected or x['topic_id'] in selected) and len(x['question']['options'])==options and x['status'] in statuses]
+
+
+def topic_availability(items,options,statuses):
+    """Count the same unique, eligible questions used to generate training."""
+    return Counter(x['topic_id'] for x in eligible(items,'',options,statuses))
+
+
+def training_date(stamp):
+    """Display persisted UTC timestamps in the computer's local timezone."""
+    try:
+        return datetime.fromisoformat(stamp).astimezone().strftime('%d/%m/%Y · %H:%M')
+    except (ValueError,TypeError,OverflowError,OSError):
+        return 'Fecha no disponible'
 
 
 def answer_state(value):
