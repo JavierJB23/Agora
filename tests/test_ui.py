@@ -264,7 +264,7 @@ class UITests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             s=Storage(d); ref=s.archive_solution_document('soluciones.pdf',b'%PDF-1.4\noriginal'); w=MainWindow(s); w.show(); w.go('manual'); m=w.manual
             m.install_key(ImportedKey(('A','B'),()),'soluciones.pdf',3,document_ref=ref); m.next_entry(); m.choose(0,'A'); m.save_progress(); aid=m.attempt_id
-            self.assertTrue(ORIGINAL_LEAVE(m)); w.go('library'); self.assertEqual(w.library_tabs.tabText(1),'Mis plantillas'); self.assertEqual(len(s.solution_documents()),1)
+            self.assertTrue(ORIGINAL_LEAVE(m)); w.go('library'); self.assertEqual(w.library_tabs.tabText(1),'Soluciones guardadas'); self.assertEqual(len(s.solution_documents()),1)
             w.go('manual'); self.assertTrue(ORIGINAL_ENTER(m)); self.assertFalse(m.active()); self.assertEqual(m.stage,0); self.assertEqual(len(s.attempts()),1)
             w.go('history'); w.open_history(aid); self.assertEqual(m.answers,['A','']); self.assertEqual(m.document_ref,ref)
             self.assertTrue(ORIGINAL_LEAVE(m)); w.go('home'); w.close(); w.deleteLater(); self.app.processEvents()
@@ -280,11 +280,11 @@ class UITests(unittest.TestCase):
             with patch('agora.answer_import.extract_key',return_value=ImportedKey(('A','B'),())), patch('agora.template_ui.review_key',return_value=3), patch('agora.template_ui.ask_template_name',return_value='Biblioteca'):
                 w.register_library_document('Biblioteca.pdf',b'original')
             w.refresh_library(); self.assertEqual(len(s.library_entries()),1)
-            self.assertEqual(w.library_tabs.tabText(1),'Mis plantillas')
+            self.assertEqual(w.library_tabs.tabText(1),'Soluciones guardadas')
             w.go('manual'); m=w.manual; m.refresh_templates(); self.assertGreaterEqual(m.templates_combo.findText('Biblioteca'),1)
             m.move_stage(1)
             with patch('agora.template_ui.review_key',return_value=3), patch('agora.manual.confirm',return_value=True): m.review_import(ImportedKey(('C','B'),()),'Corrector.pdf',b'original2')
-            self.assertEqual(len(s.library_entries()),1); self.assertTrue(any(b.text()=='Guardar plantilla' for b in m.findChildren(QPushButton)))
+            self.assertEqual(len(s.library_entries()),1); self.assertTrue(any(b.text()=='Guardar solución' for b in m.findChildren(QPushButton)))
             with patch('agora.template_ui.ask_template_name',return_value=None): m.save_template()
             self.assertEqual(len(s.library_entries()),1)
             with patch('agora.template_ui.ask_template_name',return_value='Corrector'): m.save_template()
@@ -302,7 +302,7 @@ class UITests(unittest.TestCase):
             w=MainWindow(s); w.show(); w.go('library'); self.assertEqual(w.library_stack.currentIndex(),0)
             w.library_buttons[0].click(); self.assertEqual(w.library_stack.currentIndex(),1); self.assertEqual(w.library_tabs.currentIndex(),0)
             w.go('library'); self.assertEqual(w.library_stack.currentIndex(),0); w.library_buttons[1].click(); self.assertEqual(w.library_tabs.currentIndex(),1)
-            self.assertTrue(any(b.text()=='Eliminar plantilla' for b in w.library_tabs.widget(1).findChildren(QPushButton)))
+            self.assertTrue(any(b.text()=='Eliminar solución' for b in w.library_tabs.widget(1).findChildren(QPushButton)))
             with patch('agora.template_ui.confirm',return_value=False) as ask:
                 w.delete_library_template(tid); self.assertIn('1 simulacro',ask.call_args.args[2]); self.assertIsNotNone(s.load_attempt(aid))
             with patch('agora.template_ui.confirm',return_value=True): w.delete_library_template(tid)
