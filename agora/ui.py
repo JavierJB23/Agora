@@ -194,6 +194,9 @@ class MainWindow(QMainWindow):
                 l=self.page('progress'); self.progress_page=ProgressPage(self.storage,lambda:self.go('home')); l.addWidget(self.progress_page); l.addStretch()
             elif m.key=='errors':
                 l=self.page('errors'); self.review_page=ReviewPage(self); l.addWidget(self.review_page); l.addStretch()
+            elif m.key=='training':
+                from .training_ui import TrainingPage
+                l=self.page('training'); self.training_page=TrainingPage(self); l.addWidget(self.training_page); l.addStretch()
             elif m.key=='automatic':
                 l=self.page('automatic'); self.automatic=ManualPage(self.storage,lambda:self.go('home'),mode='automatic'); l.addWidget(self.automatic)
             else: self.make_module(m)
@@ -219,6 +222,7 @@ class MainWindow(QMainWindow):
         if key=='history': self.refresh_history()
         if key=='progress': self.progress_page.refresh()
         if key=='errors': self.review_page.refresh()
+        if key=='training' and current is not self.pages.get(key): self.training_page.home()
         if key=='library': self.library_stack.setCurrentIndex(0)
         self.sync_nav(key); self.stack.setCurrentWidget(self.pages[key]); self.update_scroll_top_visibility()
         if key in ('manual','automatic'): getattr(self,key).focus_entry()
@@ -261,16 +265,19 @@ class MainWindow(QMainWindow):
         root=QWidget(); rl=vertical(root,spacing=16); self.library_stack.addWidget(root)
         back=button('Volver al inicio','home'); back.clicked.connect(lambda:self.go('home')); rl.addWidget(back,0,Qt.AlignmentFlag.AlignLeft)
         rl.addWidget(label('Mi temario','heading')); tiles=QHBoxLayout(); self.library_buttons=[]
-        for i,(name,symbol) in enumerate((('Mis temas','books'),('Mis plantillas','template'),('Mis modelos','model'),('Mis enunciados','clipboard'))):
-            b=CenteredTile(name,icon(symbol)); b.setMinimumSize(125,180); b.setMaximumSize(220,220); b.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed); b.setFixedHeight(200); b.clicked.connect(lambda checked=False,j=i:self.select_library_tab(j)); tiles.addWidget(b,1); self.library_buttons.append(b)
+        for i,(name,symbol) in enumerate((('Mis temas','books'),('Soluciones guardadas','template'),('Mis modelos','model'),('Mis enunciados','clipboard'))):
+            b=CenteredTile(name,icon(symbol));
+            if name=='Soluciones guardadas':
+                b.setText('Soluciones\nguardadas')
+            b.setMinimumSize(125,180); b.setMaximumSize(220,220); b.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed); b.setFixedHeight(200); b.clicked.connect(lambda checked=False,j=i:self.select_library_tab(j)); tiles.addWidget(b,1); self.library_buttons.append(b)
         tiles.addStretch(); rl.addLayout(tiles); rl.addStretch()
         tabs=QTabWidget(); tabs.setObjectName('libraryTabs'); tabs.tabBar().hide(); self.library_tabs=tabs; tabs.currentChanged.connect(self.mobile_connection.invalidate); self.library_stack.addWidget(tabs)
         from .topics_ui import TopicsPage
         self.topics_page=TopicsPage(self); tabs.addTab(self.topics_page,'Mis temas')
-        archive=QWidget(); al=vertical(archive,spacing=16); tabs.addTab(archive,'Mis plantillas')
-        back=button('Volver a Mi temario','book'); back.clicked.connect(lambda:self.library_stack.setCurrentIndex(0)); al.addWidget(back,0,Qt.AlignmentFlag.AlignLeft); al.addWidget(label('Mis plantillas','heading'))
+        archive=QWidget(); al=vertical(archive,spacing=16); tabs.addTab(archive,'Soluciones guardadas')
+        back=button('Volver a Mi temario','book'); back.clicked.connect(lambda:self.library_stack.setCurrentIndex(0)); al.addWidget(back,0,Qt.AlignmentFlag.AlignLeft); al.addWidget(label('Soluciones guardadas','heading'))
         pane=frame(); pl=vertical(pane,(18,18,18,18),12); al.addWidget(pane)
-        toolbar=QHBoxLayout(); imp=button('Importar plantillas','template','primary'); imp.clicked.connect(self.import_library); toolbar.addWidget(imp); self.library_search=search('Buscar plantilla…',self.refresh_library); toolbar.addWidget(self.library_search,1); toolbar.addWidget(label('Ordenar por')); self.library_sort=SafeComboBox()
+        toolbar=QHBoxLayout(); imp=button('Importar soluciones','template','primary'); imp.clicked.connect(self.import_library); toolbar.addWidget(imp); self.library_search=search('Buscar solución…',self.refresh_library); toolbar.addWidget(self.library_search,1); toolbar.addWidget(label('Ordenar por')); self.library_sort=SafeComboBox()
         for title,value in [('Más recientes','new'),('Más antiguas','old'),('Nombre A–Z','az'),('Nombre Z–A','za')]: self.library_sort.addItem(title,value)
         toolbar.addWidget(self.library_sort); pl.addLayout(toolbar)
         items=QWidget(); self.library_layout=vertical(items,spacing=10); pl.addWidget(items); al.addStretch()
@@ -307,7 +314,7 @@ class MainWindow(QMainWindow):
         try:
             imported=extract_key(data,name); options=review_key(self,imported,name)
             if options is None: return
-            c=ExamConfig(name=Path(name).stem[:120] or 'Plantilla',questions=len(imported.ordinary),reserves=len(imported.reserves),options=options)
+            c=ExamConfig(name=Path(name).stem[:120] or 'Solución',questions=len(imported.ordinary),reserves=len(imported.reserves),options=options)
             payload={'config':asdict(c),'key':imported.key,'key_source':name,'document_ref':ref}
             return named_save(self,self.storage,payload,c.name,document=None if ref else (name,data))
         except Exception as e: QMessageBox.warning(self,'No se pudo importar '+name,str(e))
@@ -327,7 +334,7 @@ class MainWindow(QMainWindow):
         try: entries=self.storage.library_entries(self.library_sort.currentData() or 'new')
         except Exception as e: l.addWidget(label('No se pudo consultar la biblioteca: '+str(e),wrap=True)); return
         query=self.library_search.text(); entries=[e for e in entries if matches(query,e['name'],e.get('filename') or '')]
-        if not entries: l.addWidget(label('No hay plantillas que coincidan.' if query else 'Todavía no hay plantillas.','muted'))
+        if not entries: l.addWidget(label('No hay soluciones que coincidan.' if query else 'Todavía no hay soluciones.','muted'))
         for e in entries:
             item=frame('tile'); h=QHBoxLayout(item); h.setContentsMargins(12,12,12,12); info=QVBoxLayout(); info.addWidget(label(e['name'],'tileTitle',True))
             size=f"{e['size']/1024/1024:.2f} MB" if e['size'] is not None else 'Sin archivo original'
@@ -336,14 +343,14 @@ class MainWindow(QMainWindow):
             if e['ref']:
                 b=button('Consultar PDF' if e['filename'].lower().endswith('.pdf') else 'Consultar Word' if e['filename'].lower().endswith('.docx') else 'Consultar imagen',role='softAction'); b.clicked.connect(lambda checked=False,r=e['ref']:consult_document(self,self.storage,r)); h.addWidget(b)
             if e['payload']:
-                b=button('Consultar plantilla',role='softAction'); b.clicked.connect(lambda checked=False,n=e['name'],p=e['payload']:consult_template(self,self.storage,n,p)); h.addWidget(b)
+                b=button('Consultar solución',role='softAction'); b.clicked.connect(lambda checked=False,n=e['name'],p=e['payload']:consult_template(self,self.storage,n,p)); h.addWidget(b)
             b=button('Renombrar',role='softAction'); b.clicked.connect(lambda checked=False,t=e['id'],n=e['name']:self.rename_library_template(t,n)); h.addWidget(b)
-            b=button('Eliminar plantilla',role='softAction'); b.clicked.connect(lambda checked=False,t=e['id']:self.delete_library_template(t)); h.addWidget(b)
+            b=button('Eliminar solución',role='softAction'); b.clicked.connect(lambda checked=False,t=e['id']:self.delete_library_template(t)); h.addWidget(b)
             l.addWidget(item)
         l.addStretch(); self.library_stack.updateGeometry()
 
     def rename_library_template(self,tid,name):
-        dlg=QInputDialog(self); dlg.setWindowTitle('Renombrar plantilla'); dlg.setLabelText('Nombre de la plantilla:'); dlg.setTextValue(name); dlg.setOkButtonText('Guardar'); dlg.setCancelButtonText('Cancelar')
+        dlg=QInputDialog(self); dlg.setWindowTitle('Renombrar solución'); dlg.setLabelText('Nombre de la solución:'); dlg.setTextValue(name); dlg.setOkButtonText('Guardar'); dlg.setCancelButtonText('Cancelar')
         if dlg.exec()!=QInputDialog.DialogCode.Accepted: return
         try:
             self.storage.rename_template(tid,dlg.textValue())

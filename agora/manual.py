@@ -62,7 +62,7 @@ class ManualPage(QWidget):
             cache['text_documents']={str(i):ref for i,ref in d['response_documents'].items() if str(i).isdigit() and 0<=int(i)<c.size and isinstance(ref,str)}
         self.optical_cache.clear(); self.optical_cache.update(cache); self.template_id=d.get('template_id'); self.template_id=self.template_id if any(i==self.template_id for i,_,_ in self.storage.templates()) else None; self.document_ref=d.get('document_ref'); self.questionnaire_ref=d.get('questionnaire_ref')
         self.expected_counts=tuple(d['expected_counts']) if d.get('expected_counts') else None
-        self.config=c; self.key=k; self.answers=a; self.annul_originals={str(i):v for i in range(c.size) if a[i]=='X' and (v:=d.get('annul_originals',{}).get(str(i))) in (*c.letters,'-','')}; self.key_source=d.get('key_source') or ('Plantilla anterior' if all(k) else ''); self.stage=stage if stage in (0,1,2,3,4) else 0; self.cursor=max(0,min(int(cursor),c.size-1)); self.result=None
+        self.config=c; self.key=k; self.answers=a; self.annul_originals={str(i):v for i in range(c.size) if a[i]=='X' and (v:=d.get('annul_originals',{}).get(str(i))) in (*c.letters,'-','')}; self.key_source=d.get('key_source') or ('Solución anterior' if all(k) else ''); self.stage=stage if stage in (0,1,2,3,4) else 0; self.cursor=max(0,min(int(cursor),c.size-1)); self.result=None
         self.attempt_id=d.get('attempt_id'); self.saved_snapshot=self.storage.load_attempt(self.attempt_id) if self.attempt_id is not None else None
         self.form_override=d.get('form') if self.stage==0 else None
         if self.form_override is not None:
@@ -222,13 +222,13 @@ class ManualPage(QWidget):
         if self.form_override:
             f=self.form_override; self.name.setText(f['name']); self.penalty.setCurrentText(f['penalty']); self.maximum.setText(f['maximum']); self.floor.setChecked(f['floor_zero']); self.question_count.setValue(f.get('questions',q)); self.reserve_count.setValue(f.get('reserves',r))
         self.key_summary=label(self.key_summary_text(),'tileTitle',True); p.addWidget(self.key_summary); self.key_summary.setVisible(bool(self.key_source))
-        t=panel(self.body); t.addWidget(label('Plantillas guardadas','tileTitle')); self.templates_combo=SafeComboBox(); search_row=QHBoxLayout(); search_row.addWidget(self.templates_combo,3); self.template_search=QLineEdit(); self.template_search.setPlaceholderText('Buscar plantilla…'); self.template_search.setClearButtonEnabled(True); search_row.addWidget(self.template_search,2); t.addLayout(search_row); self.template_suggestions=QStringListModel(self.template_search); self.template_completer=QCompleter(self.template_suggestions,self.template_search); self.template_completer.setCompletionMode(QCompleter.CompletionMode.UnfilteredPopupCompletion); self.template_completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive); self.template_completer.setMaxVisibleItems(8); self.template_completer.setWidget(self.template_search); popup=self.template_completer.popup(); popup.setObjectName('templateSuggestions'); popup.setMouseTracking(True); popup.viewport().setMouseTracking(True); popup.setAlternatingRowColors(True); popup.setTextElideMode(Qt.TextElideMode.ElideRight); popup.setStyleSheet("QAbstractItemView#templateSuggestions { background: #fffafd; alternate-background-color: #faedf4; color: #75405B; border: 1px solid #dfb9cc; border-radius: 8px; padding: 4px; outline: 0; selection-background-color: #a55379; selection-color: white; } QAbstractItemView#templateSuggestions::item { padding: 8px 10px; min-height: 26px; border-bottom: 1px solid #efd5e2; } QAbstractItemView#templateSuggestions::item:hover { background: #f1d0df; color: #75405B; } QAbstractItemView#templateSuggestions::item:selected { background: #a55379; color: white; }"); popup.viewport().setCursor(Qt.CursorShape.PointingHandCursor); self.template_completer.activated[str].connect(self.pick_template_suggestion); self.template_search.textChanged.connect(self.filter_templates); self.template_search.textEdited.connect(self.show_template_suggestions); self.template_search.returnPressed.connect(self.search_template_enter)
-        row=QHBoxLayout(); row.addWidget(btn('Consultar plantilla',self.view_template)); self.use_template_button=btn('Usar plantilla',self.load_template); row.addWidget(self.use_template_button); self.use_template_button.hide(); row.addWidget(btn('Eliminar plantilla',self.remove_template)); row.addWidget(btn('Quitar plantilla',self.clear_template)); row.addStretch(); t.addLayout(row); self.refresh_templates(); self.templates_combo.activated.connect(self.template_selected)
+        t=panel(self.body); t.addWidget(label('Soluciones guardadas','tileTitle')); self.templates_combo=SafeComboBox(); search_row=QHBoxLayout(); search_row.addWidget(self.templates_combo,3); self.template_search=QLineEdit(); self.template_search.setPlaceholderText('Buscar solución…'); self.template_search.setClearButtonEnabled(True); search_row.addWidget(self.template_search,2); t.addLayout(search_row); self.template_suggestions=QStringListModel(self.template_search); self.template_completer=QCompleter(self.template_suggestions,self.template_search); self.template_completer.setCompletionMode(QCompleter.CompletionMode.UnfilteredPopupCompletion); self.template_completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive); self.template_completer.setMaxVisibleItems(8); self.template_completer.setWidget(self.template_search); popup=self.template_completer.popup(); popup.setObjectName('templateSuggestions'); popup.setMouseTracking(True); popup.viewport().setMouseTracking(True); popup.setAlternatingRowColors(True); popup.setTextElideMode(Qt.TextElideMode.ElideRight); popup.setStyleSheet("QAbstractItemView#templateSuggestions { background: #fffafd; alternate-background-color: #faedf4; color: #75405B; border: 1px solid #dfb9cc; border-radius: 8px; padding: 4px; outline: 0; selection-background-color: #a55379; selection-color: white; } QAbstractItemView#templateSuggestions::item { padding: 8px 10px; min-height: 26px; border-bottom: 1px solid #efd5e2; } QAbstractItemView#templateSuggestions::item:hover { background: #f1d0df; color: #75405B; } QAbstractItemView#templateSuggestions::item:selected { background: #a55379; color: white; }"); popup.viewport().setCursor(Qt.CursorShape.PointingHandCursor); self.template_completer.activated[str].connect(self.pick_template_suggestion); self.template_search.textChanged.connect(self.filter_templates); self.template_search.textEdited.connect(self.show_template_suggestions); self.template_search.returnPressed.connect(self.search_template_enter)
+        row=QHBoxLayout(); row.addWidget(btn('Consultar solución',self.view_template)); self.use_template_button=btn('Usar solución',self.load_template); row.addWidget(self.use_template_button); self.use_template_button.hide(); row.addWidget(btn('Eliminar solución',self.remove_template)); row.addWidget(btn('Quitar solución',self.clear_template)); row.addStretch(); t.addLayout(row); self.refresh_templates(); self.templates_combo.activated.connect(self.template_selected)
         p2=panel(self.body,12); row=QHBoxLayout(); row.addWidget(btn('Nuevo / limpiar borrador',self.reset)); row.addStretch(); p2.addLayout(row); p2.addWidget(btn('Continuar a enunciados  ›',lambda:self.apply_config(target=4),'primary'))
 
     def refresh_templates(self):
         try: self._template_items=self.storage.templates()
-        except Exception as e: self.notice.setText('No se pudieron cargar las plantillas: '+str(e)); self._template_items=[]
+        except Exception as e: self.notice.setText('No se pudieron cargar las soluciones: '+str(e)); self._template_items=[]
         self.filter_templates(preferred=self.template_id)
 
     def filter_templates(self,*_,preferred=None):
@@ -237,12 +237,12 @@ class ManualPage(QWidget):
         query=normal(self.template_search.text()).split(); selected=preferred if preferred is not None else self.templates_combo.currentData()
         previous=self.templates_combo.blockSignals(True)
         try:
-            self.templates_combo.clear(); self.templates_combo.addItem('Selecciona una plantilla',None)
+            self.templates_combo.clear(); self.templates_combo.addItem('Selecciona una solución',None)
             for i,name,d in self._template_items:
                 if all(t in normal(name) for t in query): self.templates_combo.addItem(name,i)
             idx=self.templates_combo.findData(selected)
             self.templates_combo.setCurrentIndex(max(0,idx))
-            self.templates_combo.setToolTip(f'{self.templates_combo.count()-1} plantillas encontradas')
+            self.templates_combo.setToolTip(f'{self.templates_combo.count()-1} soluciones encontradas')
         finally: self.templates_combo.blockSignals(previous)
         self.update_template_action()
         matches=[(self.templates_combo.itemText(j),self.templates_combo.itemData(j)) for j in range(1,self.templates_combo.count())]
@@ -280,12 +280,12 @@ class ManualPage(QWidget):
     def view_template(self):
         tid=self.templates_combo.currentData()
         if tid is None:
-            QMessageBox.information(self,'Plantillas guardadas','Selecciona primero una plantilla.'); return
+            QMessageBox.information(self,'Soluciones guardadas','Selecciona primero una solución.'); return
         from .library_ui import consult_template
         try:
             name,d=next((n,p) for i,n,p in self._template_items if i==tid)
             consult_template(self,self.storage,name,d)
-        except Exception as e: QMessageBox.warning(self,'Plantilla no válida',str(e))
+        except Exception as e: QMessageBox.warning(self,'Solución no válida',str(e))
 
     def load_template(self):
         tid=self.templates_combo.currentData()
@@ -294,16 +294,16 @@ class ManualPage(QWidget):
         try:
             d=next(p for i,n,p in self._template_items if i==tid); c=ExamConfig(**d['config']); k=list(d['key'])
             evaluate(c,k,['-']*c.size)
-        except Exception as e: QMessageBox.warning(self,'Plantilla no válida',str(e)); return False
-        if self.active() and not confirm(self,'Cargar plantilla','Se reemplazará el borrador actual, incluidas tus respuestas. ¿Continuar? Si eliges No, podrás consultar o eliminar la plantilla sin cargarla.'):
-            self.notice.setText('Plantilla seleccionada, no cargada'); return False
+        except Exception as e: QMessageBox.warning(self,'Solución no válida',str(e)); return False
+        if self.active() and not confirm(self,'Cargar solución','Se reemplazará el borrador actual, incluidas tus respuestas. ¿Continuar? Si eliges No, podrás consultar o eliminar la solución sin cargarla.'):
+            self.notice.setText('Solución seleccionada, no cargada'); return False
         # Stay in configuration so Consultar / Eliminar remain accessible.
-        self.optical_cache.clear(); self.template_id=tid; self.document_ref=d.get('document_ref'); self.questionnaire_ref=None; self.attempt_id=None; self.saved_snapshot=None; self.config=c; self.key=k; self.key_source=d.get('key_source') or 'Plantilla guardada'; self.answers=['']*c.size; self.annul_originals={}; self.result=None; self.cursor=0; self.form_override=None
+        self.optical_cache.clear(); self.template_id=tid; self.document_ref=d.get('document_ref'); self.questionnaire_ref=None; self.attempt_id=None; self.saved_snapshot=None; self.config=c; self.key=k; self.key_source=d.get('key_source') or 'Solución guardada'; self.answers=['']*c.size; self.annul_originals={}; self.result=None; self.cursor=0; self.form_override=None
         self.expected_counts=(c.questions,c.reserves); self.question_count.setValue(c.questions); self.reserve_count.setValue(c.reserves)
         self.name.setText(c.name); self.penalty.setCurrentText(c.penalty); self.maximum.setText(c.maximum); self.floor.setChecked(c.floor_zero)
         self.key_summary.setText(self.key_summary_text()); self.key_summary.show()
         self.persist(True)
-        if not self.persist_failed: self.notice.setText('Plantilla cargada')
+        if not self.persist_failed: self.notice.setText('Solución cargada')
         self.update_template_action(); return True
 
     def clear_template(self):
@@ -315,7 +315,7 @@ class ManualPage(QWidget):
         if self.template_id is None and self.templates_combo.currentData() is not None:
             self.templates_combo.setCurrentIndex(0); self.update_template_action(); return True
         # Older versions did not retain the template ID; allow explicitly clearing their key too.
-        if not confirm(self,'Quitar plantilla','Se quitará el solucionario actual y las respuestas del borrador. Los simulacros y plantillas guardados no se borrarán. ¿Continuar?'):
+        if not confirm(self,'Quitar solución','Se quitará el solucionario actual y las respuestas del borrador. Los simulacros y soluciones guardadas no se borrarán. ¿Continuar?'):
             idx=self.templates_combo.findData(self.template_id)
             if idx>=0: self.templates_combo.setCurrentIndex(idx)
             return False
@@ -340,7 +340,7 @@ class ManualPage(QWidget):
         except Exception as e: QMessageBox.warning(self,'No se pudo eliminar',str(e))
 
     def reset(self):
-        if not confirm(self,'Nuevo simulacro','Se borrará el borrador actual y sus cambios no guardados. Las plantillas y los simulacros guardados se conservarán. ¿Continuar?'): return
+        if not confirm(self,'Nuevo simulacro','Se borrará el borrador actual y sus cambios no guardados. Las soluciones y los simulacros guardados se conservarán. ¿Continuar?'): return
         self.start_new()
 
     def apply_config(self,checked=False,*,target=1):
@@ -407,7 +407,7 @@ class ManualPage(QWidget):
             p.addWidget(label('Origen: '+self.key_source,'muted',True))
             actions=QHBoxLayout()
             if self.document_ref: actions.addWidget(btn('Consultar documento original',self.view_original,'softAction'))
-            actions.addWidget(btn('Guardar plantilla',self.save_template,'softAction')); actions.addStretch(); p.addLayout(actions)
+            actions.addWidget(btn('Guardar solución',self.save_template,'softAction')); actions.addStretch(); p.addLayout(actions)
             self.show_entry(True)
     def view_original(self):
         if self.document_ref:
@@ -554,7 +554,7 @@ class ManualPage(QWidget):
             suggested=next((n for i,n,_ in self.storage.templates() if i==self.template_id),None) or (Path(self.key_source).stem if self.document_ref else self.config.name)
             tid=named_save(self,self.storage,payload,suggested)
             if tid is not None:
-                self.template_id=tid; self.persist(); self.notice.setText('Plantilla guardada')
+                self.template_id=tid; self.persist(); self.notice.setText('Solución guardada')
         except Exception as e: QMessageBox.warning(self,'No se pudo guardar',str(e))
     def fill_blanks(self):
         n=self.answers.count('')

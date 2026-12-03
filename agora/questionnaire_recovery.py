@@ -35,7 +35,7 @@ def recover_combined_questionnaires(storage):
             if not pages or not all(p.strip() for p in pages): raise ValueError('El original no tiene texto completo.')
             official=parse_pages(pages); c=ExamConfig(**payload['config'])
             if len(official.ordinary)!=c.questions or len(official.reserves)!=c.reserves or official.key!=payload['key']:
-                raise ValueError('El solucionario original no coincide exactamente con la plantilla guardada.')
+                raise ValueError('El solucionario original no coincide exactamente con la solución guardada.')
             qs,warnings=extract_questions(name,data)
             if {q.number for q in qs}!={c.number(i) for i in range(c.size)}:
                 raise ValueError('La numeración de los enunciados no coincide con el simulacro.')

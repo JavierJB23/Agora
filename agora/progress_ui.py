@@ -82,12 +82,12 @@ def result_summary(layout,parent,config,result,originals,links=None,questions=No
 
 class QuestionReview(QDialog):
     """One direct dialog for a filtered sequence; no intermediate list."""
-    def __init__(self,parent,config=None,result=None,originals=None,metric=None,links=None,questions=None,storage=None,aid=None,*,items=None,start=0,title=None):
+    def __init__(self,parent,config=None,result=None,originals=None,metric=None,links=None,questions=None,storage=None,aid=None,*,items=None,start=0,title=None,assign_topic=None):
         super().__init__(parent); self.setWindowTitle('Repasar respuestas'); self.resize(850,610)
         screen=self.screen()
         if screen:
             size=screen.availableGeometry(); self.resize(min(850,size.width()-40),min(610,size.height()-70))
-        self.items=list(items if items is not None else items_for(config,result,originals or {},metric,questions)); self.index=max(0,min(start,len(self.items)-1)); self.category=title or next((n for n,k,_ in METRICS if k==metric),'Todas las preguntas')
+        self.items=list(items if items is not None else items_for(config,result,originals or {},metric,questions)); self.index=max(0,min(start,len(self.items)-1)); self.assign_topic=assign_topic; self.category=title or next((n for n,k,_ in METRICS if k==metric),'Todas las preguntas')
         l=QVBoxLayout(self); l.setSpacing(12)
         top=QGridLayout(); top.setColumnStretch(0,1); top.setColumnStretch(1,1); top.setColumnStretch(2,1); top.setColumnMinimumWidth(0,240); top.setColumnMinimumWidth(2,240)
         self.heading=text('','heading',True); top.addWidget(self.heading,0,0)
@@ -97,7 +97,11 @@ class QuestionReview(QDialog):
         self.body=QTextBrowser(); self.body.setOpenLinks(False); self.body.setOpenExternalLinks(False); l.addWidget(self.body,1)
         self.footer=text('','tileTitle',True); l.addWidget(self.footer)
         back=action('Volver',self.reject); back.setObjectName('reviewBack'); back.setFixedWidth(130); back.setStyleSheet('QPushButton#reviewBack {text-align:center;}'); l.addWidget(back,0,ALIGN.AlignHCenter)
+        if self.assign_topic is not None:
+            self.assign_button=action('Asignar / cambiar tema',self.assign_current,'softAction'); l.addWidget(self.assign_button,0,ALIGN.AlignHCenter); self.assign_button.setEnabled(bool(self.items))
         self.render_question()
+    def assign_current(self):
+        if self.items and self.assign_topic(self.index): self.accept()
     def move(self,delta):
         if 0<=self.index+delta<len(self.items): self.index+=delta; self.render_question()
     def render_question(self):
@@ -235,16 +239,17 @@ class ReviewPage(QWidget):
             section=TopicSection(title,tid in self.expanded,lambda expanded,k=tid:self.toggle_topic(k,expanded)); p.addWidget(section)
             if tid: section.header_row.addWidget(action('Renombrar',lambda checked=False,x=t:self.rename_topic(x),'softAction'))
             section.caption.setText(caption+(f' · {len(shown)} visibles' if mode is not None else ''))
-            def populate(section=section,shown=shown,title=title):
+            def populate(section=section,shown=shown,title=title,tid=tid):
                 quick=action('Ver preguntas',lambda checked=False,rs=shown,t=title:self.open_topic_question(rs,0,t),'primary'); quick.setEnabled(bool(shown)); section.body.addWidget(quick,0,ALIGN.AlignLeft)
-                headers=['Simulacro','Pregunta','Resultado','Ver respuesta']
+                headers=['Simulacro','Pregunta','Resultado','Ver respuesta','Tema']
                 table=QTableWidget(len(shown),len(headers)); table.setHorizontalHeaderLabels(headers); table.verticalHeader().hide(); table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); table.setAlternatingRowColors(True); table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); table.verticalHeader().setDefaultSectionSize(40); table.setFixedHeight(min(400,60+40*len(shown)))
                 for i,(a,r) in enumerate(shown):
                     for j,v in enumerate((a.config.name,r.number,r.status)):
                         item=QTableWidgetItem(v); item.setToolTip(v)
                         if j==2 and r.status in ('Acierto','Error'): item.setForeground(QColor('#30764D' if r.status=='Acierto' else '#A13952'))
                         table.setItem(i,j,item)
-                    table.setCellWidget(i,len(headers)-1,action('Ver respuesta',lambda checked=False,rs=shown,start=i,t=title:self.open_topic_question(rs,start,t),'softAction'))
+                    table.setCellWidget(i,3,action('Ver respuesta',lambda checked=False,rs=shown,start=i,t=title:self.open_topic_question(rs,start,t),'softAction'))
+                    table.setCellWidget(i,4,action('Asignar tema' if not tid else 'Cambiar tema',lambda checked=False,x=a,y=r:self.assign_topic_row(x,y),'softAction'))
                 if shown: section.body.addWidget(table)
                 else: table.deleteLater(); section.body.addWidget(text('No hay preguntas de esta categoría.','muted'))
             section.populate=populate; section.sync()
@@ -272,8 +277,23 @@ class ReviewPage(QWidget):
         if ok:
             try: TopicLibrary(self.storage).edit(t['id'],name,t['number'],t['category']); self.refresh_list()
             except ValueError as e: QMessageBox.warning(self,'No se pudo renombrar',str(e))
+    def assign_topic_row(self,a,r,refresh=True):
+        from .topics import TopicLibrary
+        topics=TopicLibrary(self.storage).entries(sort='number')
+        if not topics:
+            QMessageBox.information(self,'Asignar tema','Primero importa temas en Mi temario.'); return False
+        labels=[f'{i+1}. '+(f"Tema {t['number']} · " if t['number'] else '')+t['name']+(f" · {t['category']}" if t['category'] else '') for i,t in enumerate(topics)]
+        previous=self.storage.topic_links(a.id).get(a.id,{}).get(r.number,{}).get('topic_id')
+        index=next((i for i,t in enumerate(topics) if t['id']==previous),0)
+        chosen,ok=QInputDialog.getItem(self,'Asignar tema','Selecciona el tema de la pregunta '+r.number+':',labels,index,False)
+        if not ok: return False
+        try: self.storage.assign_topic(a.id,r.number,topics[labels.index(chosen)]['id'])
+        except Exception as e: QMessageBox.warning(self,'No se pudo asignar el tema',str(e)); return False
+        if refresh: self.refresh_list()
+        return True
     def open_topic_question(self,rows,start,title):
-        QuestionReview(self,items=across_attempts(self.storage,rows),start=start,title=title).exec()
+        dlg=QuestionReview(self,items=across_attempts(self.storage,rows),start=start,title=title,assign_topic=lambda i:self.assign_topic_row(*rows[i],refresh=False))
+        if dlg.exec()==QDialog.DialogCode.Accepted: self.refresh_list()
 
 class TrendChart(QWidget):
     def __init__(self,points,scale=10):

@@ -2,21 +2,21 @@
 import json, queue, secrets, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 from .transfer import PAGE
 from .answer_import import MAX_BYTES
 
 MOBILE_JS = r'''const f=document.querySelector('#file'),b=document.querySelector('#send'),s=document.querySelector('#status'),p=document.querySelector('#progress'),dest=document.querySelector('#destination'),clock=document.querySelector('#clock');
 const pickers=[f];let chosen=[];
-let target=null,selectedFor=null,sending=false,expires=0,limit=20,sequence=0,ended=false,offline=false,polling=false;
+let target=null,selectedFor=null,sending=false,expires=0,limit=20,sequence=0,ended=false,offline=true,polling=false,lastOK=0;
 const controls=document.querySelector('#controls'),terminal=document.querySelector('#terminal');
 pickers.forEach(input=>{input.addEventListener('click',()=>{input.dataset.route=target||'';});input.addEventListener('change',()=>{if(!input.files.length)return;chosen=Array.from(input.files);selectedFor=input.dataset.route||null;pickers.forEach(other=>{if(other!==input)other.value=''});document.querySelector('#filename').textContent=chosen.map(v=>v.name).join(', ');});});
 function clearSelection(){chosen=[];pickers.forEach(v=>v.value='');document.querySelector('#filename').textContent='Ningún archivo seleccionado';}
-function finish(message){ended=true;target=null;controls.hidden=true;terminal.textContent=message;terminal.hidden=false;}
-function render(){if(ended)return;let left=Math.max(0,Math.ceil((expires-Date.now())/1000));if(expires&&!left){finish('Tiempo agotado');return}clock.textContent=expires?Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'—:—';b.disabled=sending||offline||!target||!left;pickers.forEach(v=>v.disabled=sending||offline||!target||!left);}
-async function status(){if(ended||polling)return;polling=true;const seq=++sequence;const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),3500);try{const r=await fetch(location.pathname+'status',{cache:'no-store',signal:controller.signal});if(!r.ok)throw Error();const v=await r.json();if(ended||seq!==sequence)return;if(v.state==='disconnected'){finish('Móvil desconectado');return}if(v.state==='expired'){finish('Tiempo agotado');return}offline=false;expires=Date.now()+v.remaining*1000;target=v.token;limit=v.max_files;dest.textContent=v.label;const imageOK=v.extensions.some(e=>['.jpg','.jpeg','.png'].includes(e));if(imageOK){f.removeAttribute('accept')}else{f.accept=v.extensions.join(',')}f.multiple=limit>1;render();}catch(e){if(ended||seq!==sequence)return;offline=true;target=null;dest.textContent='Conexión interrumpida';render();}finally{clearTimeout(timeout);polling=false;}}
+function finish(message){ended=true;target=null;expires=0;clock.textContent='0:00';controls.hidden=true;terminal.textContent=message;terminal.hidden=false;b.disabled=true;pickers.forEach(v=>v.disabled=true);}
+function render(){if(ended)return;let left=Math.max(0,Math.ceil((expires-Date.now())/1000));if(!lastOK||Date.now()-lastOK>5000)offline=true;if(offline){clock.textContent='—:—';dest.textContent='Conexión interrumpida o finalizada. Comprobando…';}else if(expires&&!left){finish('Tiempo agotado. Genera un nuevo QR en Ágora.');return}else{clock.textContent=expires?Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'—:—';}b.disabled=sending||offline||!target||!left;pickers.forEach(v=>v.disabled=sending||offline||!target||!left);}
+async function status(){if(ended||polling)return;polling=true;const seq=++sequence;const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),3500);try{const r=await fetch(location.pathname+'status?t='+Date.now()+'&n='+seq,{cache:'no-store',signal:controller.signal});if(!r.ok)throw Error();const v=await r.json();if(ended||seq!==sequence)return;if(v.state==='disconnected'){finish('Móvil desconectado desde Ágora. Genera un nuevo QR para volver a conectar.');return}if(v.state==='expired'){finish('Tiempo agotado. Genera un nuevo QR en Ágora.');return}offline=false;lastOK=Date.now();expires=Date.now()+v.remaining*1000;target=v.token;limit=v.max_files;dest.textContent=v.label;const imageOK=v.extensions.some(e=>['.jpg','.jpeg','.png'].includes(e));if(imageOK){f.removeAttribute('accept')}else{f.accept=v.extensions.join(',')}f.multiple=limit>1;render();}catch(e){if(ended||seq!==sequence)return;offline=true;target=null;dest.textContent='Conexión interrumpida';render();}finally{clearTimeout(timeout);polling=false;}}
 b.onclick=()=>{const files=chosen,token=target;if(ended||!token||sending)return;if(files.length&&selectedFor!==token){clearSelection();s.textContent='El destino ha cambiado. Selecciona de nuevo los archivos.';return}if(!files.length||files.length>limit){s.textContent='Selecciona entre 1 y '+limit+' archivo(s).';return}if(files.reduce((n,v)=>n+v.size,0)>104857600||files.some(v=>!v.size)){s.textContent='Máximo 100 MB por envío.';return}sending=true;render();p.value=0;s.textContent='Enviando…';const x=new XMLHttpRequest();x.open('POST',location.pathname+'batch');x.setRequestHeader('X-Destination',token);x.setRequestHeader('X-Files',encodeURIComponent(JSON.stringify(files.map(v=>[v.name,v.size]))));x.upload.onprogress=e=>{if(e.lengthComputable)p.value=e.loaded/e.total*100};x.onload=()=>{sending=false;s.textContent=x.status===200?'Archivos recibidos':(x.responseText||'No se pudo enviar.');if(x.status===200){clearSelection();p.value=100}status();render()};x.onerror=()=>{sending=false;s.textContent='Conexión interrumpida. Comprueba el Wi-Fi.';status();render()};x.send(new Blob(files));};
-status();setInterval(status,1000);setInterval(render,250);'''
+render();status();setInterval(status,1000);setInterval(render,250);document.addEventListener('visibilitychange',()=>{if(!document.hidden){render();status();}});window.addEventListener('pageshow',()=>{render();status();});window.addEventListener('focus',()=>{render();status();});'''
 
 def mobile_page():
     page=PAGE.split('<script>')[0].replace('</style>','#clock{font-size:48px;font-weight:700;font-variant-numeric:tabular-nums;display:block;text-align:center;margin:8px 0 16px}#terminal{font-size:25px;font-weight:650;text-align:center;padding:28px 0}#destination{display:block;text-align:center;font-size:15px}button:disabled,.pick:has(input:disabled){opacity:.45}[hidden]{display:none!important}</style>')
@@ -33,10 +33,11 @@ class MobileSession:
             def setup(self): super().setup(); self.connection.settimeout(30)
             def log_message(self,*args): pass
             def reply(self,code,body,kind='text/plain; charset=utf-8'):
-                data=body.encode(); self.send_response(code); self.send_header('Content-Type',kind); self.send_header('Content-Length',str(len(data))); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Referrer-Policy','no-referrer'); self.end_headers(); self.wfile.write(data)
+                data=body.encode(); self.send_response(code); self.send_header('Content-Type',kind); self.send_header('Content-Length',str(len(data))); self.send_header('Cache-Control','no-store, no-cache, must-revalidate, max-age=0'); self.send_header('Pragma','no-cache'); self.send_header('Expires','0'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Referrer-Policy','no-referrer'); self.end_headers(); self.wfile.write(data)
             def do_GET(self):
-                if self.path==f'/{owner.token}/': self.reply(200,mobile_page(),'text/html; charset=utf-8'); return
-                if self.path!=f'/{owner.token}/status': self.reply(404,'No disponible'); return
+                path=urlsplit(self.path).path
+                if path==f'/{owner.token}/': self.reply(200,mobile_page(),'text/html; charset=utf-8'); return
+                if path!=f'/{owner.token}/status': self.reply(404,'No disponible'); return
                 owner.connect(); self.reply(200,json.dumps(owner.status()),'application/json; charset=utf-8')
             def do_POST(self):
                 if self.path!=f'/{owner.token}/batch': self.reply(404,'No disponible'); return

@@ -85,7 +85,7 @@ class Storage:
             if ref in linked: continue
             try:
                 k=extract_key(data,name)
-                c=ExamConfig(name=Path(name).stem[:120] or 'Plantilla',questions=len(k.ordinary),reserves=len(k.reserves),options=max(3,k.options))
+                c=ExamConfig(name=Path(name).stem[:120] or 'Solución',questions=len(k.ordinary),reserves=len(k.reserves),options=max(3,k.options))
                 p={'config':asdict(c),'key':k.key,'key_source':name,'document_ref':ref}
             except Exception:
                 continue  # keep the original available for consultation / later registration
@@ -161,7 +161,7 @@ class Storage:
     def load_solution_document(self, ref):
         with self.connection() as db:
             row=db.execute('SELECT name,data FROM solution_documents WHERE id=?',(ref,)).fetchone()
-        if row is None: raise ValueError('No se conserva el documento original de esta plantilla.')
+        if row is None: raise ValueError('No se conserva el documento original de esta solución.')
         return row
 
     @staticmethod
@@ -180,7 +180,7 @@ class Storage:
                 return tid
             previous=db.execute('SELECT payload FROM manual_templates WHERE id=?',(replace_id,)).fetchone()
             cur=db.execute('UPDATE manual_templates SET name=?,payload=? WHERE id=?',(name,json.dumps(payload,ensure_ascii=False),replace_id))
-            if cur.rowcount!=1: raise ValueError('Plantilla no encontrada.')
+            if cur.rowcount!=1: raise ValueError('Solución no encontrada.')
             oldref=json.loads(previous[0]).get('document_ref') if previous else None
             if oldref and oldref!=payload.get('document_ref'): db.execute('UPDATE solution_documents SET listed=0 WHERE id=?',(oldref,))
             return replace_id
@@ -191,9 +191,9 @@ class Storage:
         with self.connection() as db:
             rows=db.execute('SELECT id,name,payload FROM manual_templates').fetchall()
             if any(t!=template_id and n.casefold()==name.casefold() for t,n,_ in rows):
-                raise ValueError('Ya existe una plantilla con ese nombre.')
+                raise ValueError('Ya existe una solución con ese nombre.')
             previous=next((raw for t,_,raw in rows if t==template_id),None)
-            if previous is None: raise ValueError('Plantilla no encontrada.')
+            if previous is None: raise ValueError('Solución no encontrada.')
             payload=json.loads(previous); payload['config']=dict(payload['config'],name=name)
             db.execute('UPDATE manual_templates SET name=?,payload=? WHERE id=?',(name,json.dumps(payload,ensure_ascii=False),template_id))
 
@@ -308,6 +308,30 @@ class Storage:
                 rows.append((attempt_id,question,tid.strip(),name.strip(),ref,source,link.get("method","manual"),link.get("answer","")))
             db.execute('DELETE FROM attempt_topic_links WHERE attempt_id=?',(attempt_id,))
             db.executemany('INSERT INTO attempt_topic_links (attempt_id,question,topic_id,topic_name,reference,source,method,answer) VALUES (?,?,?,?,?,?,?,?)',rows)
+
+    def assign_topic(self, attempt_id, number, topic_id):
+        """Explicit correction; use the existing manual link format, no model retraining."""
+        from .grading import ExamConfig
+        from .topic_progress import source_identity
+        from .questionnaires import QuestionnaireLibrary
+        payload=self.load_attempt(attempt_id)
+        if payload is None: raise ValueError('El simulacro ya no existe.')
+        c=ExamConfig(**payload['config']); number=str(number)
+        numbers=[c.number(i) for i in range(c.size)]
+        if number not in numbers: raise ValueError('Pregunta fuera del simulacro.')
+        ref=payload.get('questionnaire_ref')
+        if not ref or not any(q.number==number for q in QuestionnaireLibrary(self).load(ref)[2]):
+            raise ValueError('Primero importa el enunciado de esta pregunta.')
+        source=json.dumps(source_identity(payload),ensure_ascii=False)
+        with self.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            topic=db.execute('SELECT name FROM study_topics WHERE id=?',(topic_id,)).fetchone()
+            if not topic: raise ValueError('El tema ya no existe.')
+            current=db.execute('SELECT payload FROM saved_attempts WHERE id=?',(attempt_id,)).fetchone()
+            if current is None or source_identity(json.loads(current[0]))!=source_identity(payload):
+                raise ValueError('El simulacro ha cambiado; vuelve a abrirlo.')
+            db.execute('INSERT INTO attempt_topic_links (attempt_id,question,topic_id,topic_name,reference,source,method,answer) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(attempt_id,question) DO UPDATE SET topic_id=excluded.topic_id,topic_name=excluded.topic_name,reference=excluded.reference,source=excluded.source,method=excluded.method,answer=excluded.answer',(attempt_id,number,topic_id,topic[0],'',source,'manual',payload.get('key',['']*c.size)[numbers.index(number)]))
+            db.execute('DELETE FROM topic_link_exclusions WHERE attempt_id=? AND question=?',(attempt_id,number))
 
     def topic_links(self, attempt_id=None):
         """Only return links for the current question source; never stale associations."""

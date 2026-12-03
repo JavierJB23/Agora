@@ -67,7 +67,7 @@ def consult_bytes(parent,name,data):
 
 def consult_template(parent,storage,name,d):
     c=ExamConfig(**d['config']); k=list(d['key']); evaluate(c,k,['-']*c.size)
-    dialog=QDialog(parent); dialog.setWindowTitle('Consultar plantilla'); dialog.resize(540,560)
+    dialog=QDialog(parent); dialog.setWindowTitle('Consultar solución'); dialog.resize(540,560)
     lay=QVBoxLayout(dialog); lay.addWidget(label(name,'heading',True))
     lay.addWidget(label(f'{c.questions} preguntas · {c.reserves} reservas · {c.options} opciones · Penalización: {c.penalty} · Nota máxima: {c.maximum}','muted',True))
     table=QTableWidget(c.size,2); table.setHorizontalHeaderLabels(['Pregunta','Respuesta correcta']); table.verticalHeader().hide(); table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); table.setAlternatingRowColors(True)
@@ -76,5 +76,5 @@ def consult_template(parent,storage,name,d):
             item=QTableWidgetItem(text); item.setTextAlignment(Qt.AlignmentFlag.AlignCenter); table.setItem(i,j,item)
     lay.addWidget(table,1)
     if d.get('document_ref'): lay.addWidget(btn('Consultar documento original',lambda:consult_document(dialog,storage,d['document_ref'])))
-    else: lay.addWidget(label('Plantilla anterior: no se conserva el archivo original.','muted',True))
+    else: lay.addWidget(label('Solución anterior: no se conserva el archivo original.','muted',True))
     lay.addWidget(btn('Cerrar',dialog.accept,'primary')); dialog.exec()

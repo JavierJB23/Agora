@@ -70,7 +70,7 @@ def format_number(value):
 
 def evaluate(config, key, answers):
     if len(key)!=config.size or len(answers)!=config.size:
-        raise ValueError('La longitud de la plantilla y las respuestas debe coincidir con el examen.')
+        raise ValueError('La longitud de la solución y las respuestas debe coincidir con el examen.')
     if any(x not in (*config.letters,'X') for x in key):
         raise ValueError('Completa todas las soluciones o márcalas como anuladas.')
     if any(x not in (*config.letters,'-','X') for x in answers):
