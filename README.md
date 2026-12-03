@@ -1,3 +1,9 @@
+# Ágora v0.9.3 — BLOCK 08D — FIX03A
+
+Corrección de compilación sobre FIX03. Sin cambios funcionales salvo versión. El registro de compilación 117 sugiere pruebas FIX02 mezcladas con código FIX03; no se dispone del traceback completo. Subir también tests, scripts y `.github/workflows/windows.yml`, respetando rutas. El workflow verifica los seis archivos críticos de Entrenamiento antes de instalar dependencias, ejecuta toda la suite con trazas ante bloqueos y un límite de 15 minutos para las pruebas (30 para el job). Las pruebas de selector y diálogos se refuerzan; ninguna se elimina. Para futuras revisiones actualizar las huellas de scripts/run_tests.py cuando cambien los archivos comprobados. Qt y EXE pendientes de validación Windows.
+
+---
+
 # Ágora v0.9.2 — BLOCK 08D — FIX03
 
 Base v0.9.1 FIX02. QR y Soluciones guardadas validados previamente. Copiar `%LOCALAPPDATA%\Agora` con la aplicación cerrada antes de actualizar.

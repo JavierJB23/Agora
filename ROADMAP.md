@@ -1,3 +1,9 @@
+# Estado actual — v0.9.3 BLOCK 08D FIX03A
+
+- Corrección de compilación FIX03: verificar coherencia de archivos, proteger pruebas Qt ante diálogos bloqueados y limitar duración del workflow. Sin cambios de funcionalidad. Pendiente validación Windows.
+
+---
+
 # Estado actual — v0.9.2 BLOCK 08D FIX03
 
 - FIX02 validado en compilación y observado en Windows. FIX03: guardado explícito de entrenamiento, recuperación de borradores, límites dinámicos, mejoras visuales de filtros y selector de temas. QR y Soluciones guardadas se conservan.
