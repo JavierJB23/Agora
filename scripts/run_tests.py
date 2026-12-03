@@ -1,4 +1,4 @@
-"""Check the FIX03A training files before running the complete suite in CI.
+"""Check the FIX04 training files before running the complete suite in CI.
 Hashes normalize line endings (Windows Git checkout). Update with future revisions.
 """
 import argparse
@@ -9,7 +9,7 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPECTED = {'agora/__init__.py': '9b35648e393eb1cc93236ad97b2c34cfeed5851355526f5b2ce7eac8d9c043bf', 'agora/training.py': 'e626e8454c707835325da73247090e4d0ef9209553d12c15a5be85aaa70934f7', 'agora/training_ui.py': 'e7bb1341f21156f472edb4dd442d5f309163367c4f008fac1944eee68ea70e64', 'agora/ui.py': 'c3f1a39f8f7f302afa15723b28a7fe78e3b1d8c71d324be34c979188142cbcfd', 'tests/test_training.py': '3884fa176a7795ccb7255a1e3a9b85e3c48e446d92c8ba535f72d27dece1505d', 'tests/test_training_ui.py': 'dbe57e618d1a28a3b284c91a0e9d9853d3ab9176d9ac2cf78308aa992cdef686'}
+EXPECTED = {'agora/__init__.py': 'aad66bfec1016e144ccc56281c26f167e76b6b2de4f0e78d9e7ec6ff502e01bb', 'agora/training.py': 'dc932cddb442f0eef9cd263cf80a98d3642e2bfe500c3aec3ef801953ae28113', 'agora/training_ui.py': 'd2a0f6e4eb61f82cac614f94c3d6bd0f0c6949514be0cd7c710293f1ecbd68c4', 'agora/ui.py': 'c3f1a39f8f7f302afa15723b28a7fe78e3b1d8c71d324be34c979188142cbcfd', 'tests/test_training.py': '9336324b977d87249a3c3631f07e0c1ebaffa36bbdc51bad8c4f262d82318c30', 'tests/test_training_ui.py': '77e492880f85b32dfe0e7c3f0b9b0ce284f29bfd50bd128019c47663dccfdcdf', 'agora/progress_ui.py': 'fe186bf355bd759ef7c480dd6e2e11ce01c0f524036d031a31891a74e3eb1262', 'tests/test_topic_progress.py': '49ee0aae6b0f8b375b9651c07127bb0530e3e9db70167ed23b9eea30e8c424d5'}
 
 
 def check_revision():
@@ -19,13 +19,13 @@ def check_revision():
         if not path.is_file():
             errors.append(f"Falta {name}")
         elif hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest() != expected:
-            errors.append(f"Version distinta de FIX03A: {name}")
+            errors.append(f"Version distinta de FIX04: {name}")
     if errors:
-        print("REVISION INCOMPLETA: sube todos los archivos del FIX03A respetando las carpetas.", flush=True)
+        print("REVISION INCOMPLETA: sube todos los archivos del FIX04 respetando las carpetas.", flush=True)
         for error in errors:
             print(error, flush=True)
         return False
-    print("Revision FIX03A coherente.", flush=True)
+    print("Revision FIX04 coherente.", flush=True)
     return True
 
 
