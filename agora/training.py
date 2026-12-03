@@ -3,6 +3,7 @@ Training snapshots are independent of the original attempts and their statistics
 """
 from dataclasses import asdict
 import json, random, hashlib, unicodedata
+from copy import deepcopy
 from .grading import ExamConfig, evaluate
 from .progress import completed_attempts
 from .questionnaires import QuestionnaireLibrary, Question
@@ -113,6 +114,31 @@ class TrainingStore:
     def delete(self,sid):
         with self.storage.connection() as db: db.execute('DELETE FROM training_sessions WHERE id=?',(sid,))
 
+
+
+class TrainingDraft:
+    """Work in memory until the user explicitly saves or finishes the exam."""
+    def __init__(self,store,sid,payload):
+        self.store=store; self.sid=sid; self.payload=deepcopy(payload)
+        self.saved=deepcopy(payload) if sid is not None else None
+
+    @property
+    def dirty(self):
+        return self.saved is None or self.payload!=self.saved
+
+    def save(self,payload=None):
+        candidate=self.payload if payload is None else payload
+        sid=self.store.save(candidate,self.sid)
+        self.sid=sid; self.payload=candidate; self.saved=deepcopy(candidate)
+        return sid
+
+
+def training_limits(available,reserves=0):
+    """Reserve capacity leaves at least one ordinary question; both share the bank."""
+    available=max(0,int(available))
+    reserve_max=min(100,max(0,available-1))
+    reserves=min(reserve_max,max(0,int(reserves)))
+    return min(500,max(0,available-reserves)),reserve_max
 
 def finish(payload):
     config=ExamConfig(**payload['config']); answers=[x or '-' for x in payload['answers']]

@@ -215,6 +215,8 @@ class MainWindow(QMainWindow):
         for mode in ('manual','automatic'):
             if current is self.pages.get(mode) and key!=mode and not getattr(self,mode).allow_leave():
                 self.sync_nav(mode); return
+        if current is self.pages.get('training') and key!='training' and not self.training_page.allow_leave():
+            self.sync_nav('training'); return
         if key in ('manual','automatic') and current is not self.pages.get(key) and not skip_entry and not getattr(self,key).allow_enter():
             self.sync_nav(next(k for k,p in self.pages.items() if p is current)); return
         if key=='home': self.refresh_home()
@@ -259,6 +261,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self,event):
         for mode in ('manual','automatic'):
             if self.stack.currentWidget() is self.pages.get(mode) and not getattr(self,mode).allow_leave(): event.ignore(); return
+        if self.stack.currentWidget() is self.pages.get('training') and not self.training_page.allow_leave(): event.ignore(); return
         self.mobile_connection.close(); super().closeEvent(event)
     def make_library(self):
         l=self.page('library'); self.library_stack=CurrentPageStack(); self.library_stack.currentChanged.connect(lambda *_:self.library_stack.updateGeometry()); self.library_stack.currentChanged.connect(self.mobile_connection.invalidate); l.addWidget(self.library_stack); l.addStretch()
