@@ -5,7 +5,7 @@ from agora.storage import Storage
 from agora.grading import ExamConfig,evaluate
 from agora.questionnaires import Question,QuestionnaireLibrary
 from agora.topics import TopicLibrary,Extracted,Fragment
-from agora.training import bank,eligible,generate,TrainingStore,finish,questions_for,progress_groups,topic_labels
+from agora.training import bank,eligible,generate,TrainingStore,TrainingDraft,training_limits,finish,questions_for,progress_groups,topic_labels
 from agora.topic_classifier import sync_all
 
 class TrainingTests(unittest.TestCase):
@@ -70,3 +70,19 @@ class TrainingTests(unittest.TestCase):
         p=generate(bank(self.s),ExamConfig(questions=2,reserves=1),rng=random.Random(12)); p['answers']=['','-','X']; self.assertEqual(progress_groups(p),{'pending':[(0,'1')],'blank':[(1,'2')],'answered':[],'annulled':[(2,'R1')]}); p['answers'][0]='A'; self.assertEqual(progress_groups(p)['answered'],[(0,'1')])
     def test_legacy_general_and_topic_labels(self):
         p=generate(bank(self.s),ExamConfig(questions=1,reserves=0),self.a); self.assertEqual(p['topic'],self.a); p['items'][0].pop('topic_name'); self.assertEqual(topic_labels(p),{'1':'Sin tema vinculado'})
+
+    def test_explicit_save_and_discard_preserves_last_snapshot(self):
+        store=TrainingStore(self.s); p=generate(bank(self.s),ExamConfig(questions=2,reserves=1)); draft=TrainingDraft(store,None,p)
+        self.assertTrue(draft.dirty); draft.payload['answers'][0]='A'; self.assertEqual(store.entries(),[])
+        sid=draft.save(); self.assertFalse(draft.dirty); draft.payload['answers'][1]='-'; draft.payload['cursor']=1; self.assertTrue(draft.dirty)
+        saved=store.entries()[0][2]; self.assertEqual(saved['answers'],['A','','']); self.assertEqual(saved['cursor'],0)
+        resumed=TrainingDraft(store,sid,saved); self.assertFalse(resumed.dirty); resumed.payload['answers'][1]='B'; resumed.save(); self.assertEqual(len(store.entries()),1); self.assertEqual(store.entries()[0][2]['answers'],['A','B',''])
+    def test_finish_without_prior_save_and_save_failure(self):
+        store=TrainingStore(self.s); draft=TrainingDraft(store,None,generate(bank(self.s),ExamConfig(questions=2,reserves=0)))
+        from unittest.mock import patch
+        with patch.object(store,'save',side_effect=OSError('disco')):
+            with self.assertRaises(OSError): draft.save()
+        self.assertIsNone(draft.sid); self.assertTrue(draft.dirty); self.assertEqual(store.entries(),[])
+        draft.save(finish(draft.payload)); self.assertTrue(store.entries()[0][2]['corrected']); self.assertFalse(draft.dirty)
+    def test_dynamic_limits_share_bank(self):
+        self.assertEqual(training_limits(5),(5,4)); self.assertEqual(training_limits(5,2),(3,4)); self.assertEqual(training_limits(5,99),(1,4)); self.assertEqual(training_limits(1),(1,0)); self.assertEqual(training_limits(0),(0,0)); self.assertEqual(training_limits(650,100),(500,100))
