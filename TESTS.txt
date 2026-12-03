@@ -1,3 +1,8 @@
+v0.9.1 BLOCK 08D FIX02 — validación local (Linux, sin PySide6)
+- Suites test_training*, test_review: 23 pruebas descubiertas, 16 superadas, 7 omitidas por falta de Qt, 0 fallos. Nuevas regresiones: selección múltiple, filtros, persistencia, compatibilidad de ámbito anterior, estados y reservas; pruebas Qt de selector, navegación y tema en visor pendientes de GitHub.
+- Sintaxis de todo el proyecto correcta. No se ha compilado ni ejecutado el EXE Windows localmente; el workflow existente ejecutará todas las pruebas.
+
+=== Historial anterior ===
 v0.9.0 BLOCK 08D FIX01 — validación local (Linux, sin PySide6)
 - Selección dirigida final: 187 pruebas descubiertas, 135 superadas, 52 omitidas por falta de Qt u otros requisitos locales, 0 errores/fallos. Incluye 7 pruebas nuevas de Entrenamiento/asignación manual, 2 nuevas pruebas HTTP de estado terminal, 1 prueba del JavaScript real con Node en tres escenarios y 1 nueva prueba Qt de flujo de entrenamiento pendiente de ejecución.
 - Generación: filtros y combinaciones, mezcla de temas, reserva, falta de preguntas, duplicados/soluciones contradictorias, enunciados dudosos, puntuación, borradores, historial separado y conservación de copia al eliminar originales. Asignación manual persiste tras actualizar temas y valida tema/pregunta existentes.

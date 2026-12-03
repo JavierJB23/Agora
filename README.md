@@ -1,3 +1,17 @@
+# Ágora v0.9.1 — BLOCK 08D — FIX02
+
+Base v0.9.0 FIX01; QR y nueva denominación de soluciones validados por el usuario. Copiar `%LOCALAPPDATA%\Agora` con la aplicación cerrada antes de actualizar.
+
+- Entrenamiento: dos tarjetas con iconos de la misma clase que Mi temario, nombre del simulacro al principio, filtros de resultados combinables con botones seleccionables.
+- Ámbito: selector con buscador por número/nombre, selección de varios temas conservada al cambiar búsqueda, opción General explícita. El banco se filtra por la unión de los temas elegidos; General conserva preguntas sin vínculo. No se inventan preguntas ni alternativas. Conservación de borradores y sesiones FIX01.
+- Examen: botón compacto Ir a la pregunta… a la izquierda; diálogo con búsqueda por número (incluidas reservas R1, etc.). Hasta 30 preguntas totales: círculos numerados que permiten saltar directamente; por encima de 30: Ver avance con listas de números enlazados, separadas por preguntas pendientes, blancas, respondidas y anuladas. No se revela el resultado antes de corregir. Borrar selección devuelve al estado pendiente.
+- Repaso de entrenamiento: el visor muestra el tema guardado con cada pregunta, o Sin tema vinculado, también al navegar entre preguntas. Se conserva el nombre del tema registrado en la copia del examen.
+- Sin cambios en QR, OCR, MiniLM, clasificación, puntuación, esquema SQLite o workflow de GitHub. No se instalan dependencias nuevas.
+
+Validar en Windows: tarjetas de acceso, nombre guardado, selección múltiple con búsquedas sucesivas, combinación de filtros, círculos y navegación para 20 preguntas, avance para más de 30 con reservas, distinción blanco/pendiente, tema visible en el repaso, conservación de datos y de sesiones anteriores.
+
+---
+
 # Ágora v0.9.0 — BLOCK 08D — FIX01
 
 Primera revisión de Entrenamiento, basada en v0.8.16 BLOCK 08C FIX10B (compilado por el usuario). Pendiente de validación Windows y móvil. Copiar `%LOCALAPPDATA%\Agora` con la aplicación cerrada antes de actualizar.
