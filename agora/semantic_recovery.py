@@ -110,7 +110,7 @@ def cached_vectors(directory,texts,model,progress=None):
 
 class SemanticRecovery:
     def __init__(self,index,directory,model=None):
-        self.index=index; self.directory=directory; self.model=model; self.rows=None; self.matrix=None; self.progress=None
+        self.index=index; self.directory=directory; self.model=model; self.rows=None; self.matrix=None; self.progress=None; self.contrast=None
 
     def find(self,q,solution,previous):
         global _error
@@ -165,7 +165,16 @@ class SemanticRecovery:
                             reason+=f' Solución específica: {self.index.names[atid]}, similitud {av:.3f}/{ar:.3f}, enunciado {sv:.3f}/{sr:.3f}, {refs} fragmentos.'
                             # No recovery on an isolated mention or if the
                             # question itself points distinctly elsewhere.
-                            if (refs>=2 or len(roots)>=2) and av>=.54 and av-ar>=.08 and sv>=.38 and sv>=sr-.035:
+                            # Exact corpus evidence is a separate signal: a one-word
+                            # embedding against a full paragraph is not a calibrated
+                            # measure of whether that word is present. If the unique
+                            # answer recurs and both question rankings independently
+                            # favor its topic, accept without demanding high cosine
+                            # similarity for that short answer itself.
+                            exact_convergence=(refs>=3 and atid==tid and score>=.54
+                                and margin>=.035 and sv>=.58 and sv-sr>=.025)
+                            reason+=f' Contraste de solución literal: {"convergente" if exact_convergence else "no concluyente"}.'
+                            if ((refs>=2 or len(roots)>=2) and av>=.54 and av-ar>=.08 and sv>=.38 and sv>=sr-.035) or exact_convergence:
                                 from .topic_classifier import Candidate
                                 c=Candidate(atid,self.index.names[atid],ref,chunk,av,False,len(roots),0,False,1.)
                                 return Match('topic',(c,),reason+' Vínculo por solución específica y contexto semántico.')
@@ -187,7 +196,9 @@ class SemanticRecovery:
                             from .topic_classifier import Candidate
                             c=Candidate(tid,self.index.names[tid],'',body,score,False,len(sg|ag),0,False,0)
                             return Match('topic',(c,),reason+' Vínculo por convergencia de enunciado y solución.')
-                return Match(previous.state,previous.candidates,reason+' Evidencia insuficiente.')
+                from .semantic_contrast import PassageContrast
+                if self.contrast is None: self.contrast=PassageContrast(self.rows)
+                return self.contrast.recover(self.index,q,answer,scores,ranked,previous,reason)
             cand=self.index.topic_candidate(tid,q,q.options[solution],score)
             if cand is None:
                 # A genuine paraphrase need not contain exact lexical matches.

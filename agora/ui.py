@@ -1,8 +1,8 @@
 from pathlib import Path
-from PySide6.QtCore import Qt, QSize, QUrl
+from PySide6.QtCore import Qt, QSize, QUrl, QTimer
 from PySide6.QtGui import QIcon, QDesktopServices, QFont
 from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
-    QLabel, QInputDialog, QPushButton, QToolButton, QFrame, QStackedWidget, QScrollArea, QLineEdit, QMessageBox, QSizePolicy, QTabWidget)
+    QLabel, QInputDialog, QPushButton, QToolButton, QFrame, QStackedWidget, QScrollArea, QLineEdit, QMessageBox, QSizePolicy, QTabWidget, QAbstractScrollArea)
 from . import VERSION, BLOCK
 from .modules import MODULES
 from .storage import Storage
@@ -170,6 +170,18 @@ class MainWindow(QMainWindow):
         self.mobile_stop=button('Desconectar móvil',role='softAction'); self.mobile_stop.hide(); sl.addWidget(self.mobile_stop)
         from .mobile_ui import MobileConnection
         self.mobile_connection=MobileConnection(self); self.mobile_stop.clicked.connect(self.mobile_connection.close); self.stack.currentChanged.connect(self.mobile_connection.invalidate)
+        self.scroll_top=button('Volver arriba','chevron-up','softAction')
+        self.scroll_top.setToolTip('Volver al inicio de la pantalla y de sus listas visibles')
+        self.scroll_top.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.scroll_top.clicked.connect(self.scroll_to_top)
+        sl.addWidget(self.scroll_top); self.scroll_top.hide()
+        self.stack.currentChanged.connect(self.update_scroll_top_visibility)
+        # Tables and lists are rebuilt dynamically. A lightweight check of the
+        # active page also covers new nested scroll areas and tab changes.
+        self.scroll_top_timer=QTimer(self)
+        self.scroll_top_timer.setInterval(120)
+        self.scroll_top_timer.timeout.connect(self.update_scroll_top_visibility)
+        self.scroll_top_timer.start()
         self.add_nav(sl,'settings','Configuración','settings')
         sl.addWidget(label(f'v{VERSION}  ·  BLOCK {BLOCK}','muted')); sl.addWidget(label('Datos locales · Sin cuenta','muted'))
         self.make_home()
@@ -192,6 +204,8 @@ class MainWindow(QMainWindow):
         scroll=QScrollArea(); scroll.setWidgetResizable(True); scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         canvas=QWidget(); canvas.setObjectName('canvas'); scroll.setWidget(canvas)
         self.pages[key]=scroll; self.stack.addWidget(scroll)
+        scroll.verticalScrollBar().valueChanged.connect(self.update_scroll_top_visibility)
+        scroll.verticalScrollBar().rangeChanged.connect(self.update_scroll_top_visibility)
         return vertical(canvas,(30,25,30,25),16)
     def go(self,key,skip_entry=False):
         current=self.stack.currentWidget()
@@ -206,8 +220,36 @@ class MainWindow(QMainWindow):
         if key=='progress': self.progress_page.refresh()
         if key=='errors': self.review_page.refresh()
         if key=='library': self.library_stack.setCurrentIndex(0)
-        self.sync_nav(key); self.stack.setCurrentWidget(self.pages[key])
+        self.sync_nav(key); self.stack.setCurrentWidget(self.pages[key]); self.update_scroll_top_visibility()
         if key in ('manual','automatic'): getattr(self,key).focus_entry()
+    def update_scroll_top_visibility(self, *_):
+        page=self.stack.currentWidget()
+        needed=False
+        if page is not None and self.isVisible() and page.isVisibleTo(self):
+            bar=page.verticalScrollBar()
+            needed=bar.maximum()>bar.minimum() and bar.value()>bar.minimum()
+            if not needed:
+                for child in page.findChildren(QAbstractScrollArea):
+                    if not child.isVisibleTo(page) or child.window() is not self:
+                        continue
+                    bar=child.verticalScrollBar()
+                    if (bar.maximum()>bar.minimum() and bar.value()>bar.minimum()
+                            and not child.viewport().visibleRegion().isEmpty()):
+                        needed=True
+                        break
+        if self.scroll_top.isHidden()==needed:
+            self.scroll_top.setVisible(needed)
+
+    def scroll_to_top(self):
+        page=self.stack.currentWidget()
+        if page is None: return
+        # Also reset internal scrolling tables (e.g. questions by topic),
+        # but never touch hidden tabs, dialogs, selection or expanded sections.
+        for child in page.findChildren(QAbstractScrollArea):
+            if child.isVisibleTo(page) and child.window() is self:
+                bar=child.verticalScrollBar(); bar.setValue(bar.minimum())
+        bar=page.verticalScrollBar(); bar.setValue(bar.minimum())
+        self.update_scroll_top_visibility()
     def sync_nav(self,key):
         for k,b in self.nav.items(): b.setChecked(k==key)
     def closeEvent(self,event):

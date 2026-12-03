@@ -481,7 +481,7 @@ def get_index(storage,state=None,ids=None):
 
 def signature(payload,state):
     from .topic_progress import source_identity
-    return sha256(json.dumps(['08C12-classification',state,source_identity(payload),payload.get('key'),(payload.get('config') or {}).get('name')],ensure_ascii=False).encode()).hexdigest()
+    return sha256(json.dumps(['08C14-classification',state,source_identity(payload),payload.get('key'),(payload.get('config') or {}).get('name')],ensure_ascii=False).encode()).hexdigest()
 
 
 def exclusion_identity(payload,number):
