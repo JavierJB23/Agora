@@ -7,6 +7,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Retirar restos del motor de busqueda anterior
@@ -23,6 +24,8 @@ jobs:
         id: version
         shell: pwsh
         run: python scripts/build_name.py
+      - name: Comprobar coherencia de la revision
+        run: python scripts/run_tests.py --check-only
       - run: python -m pip install -r requirements-build.txt
       - name: Preparar motor OCR local incluido en el EXE
         shell: pwsh
@@ -84,7 +87,9 @@ jobs:
           }
       - name: Preparar modelo semántico multilingüe local
         run: python scripts/fetch_semantic_v8.py
-      - run: python -m unittest discover -s tests -v
+      - name: Ejecutar todas las pruebas (con limite de tiempo)
+        timeout-minutes: 15
+        run: python -u scripts/run_tests.py
       - name: Probar inferencia semántica real
         run: python scripts/check_semantic_v8.py
       - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name Agora --icon assets/logo.ico --add-data 'assets;assets' --hidden-import PySide6.QtSvg --hidden-import numpy._core._exceptions --collect-all pypdfium2 --collect-all pypdfium2_raw --collect-all onnxruntime --collect-all tokenizers main.py
