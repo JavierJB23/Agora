@@ -68,12 +68,12 @@ def saved_questions(storage,aid):
     from .questionnaire_ui import load_questions
     return load_questions(storage,(storage.load_attempt(aid) or {}).get('questionnaire_ref'))
 
-def result_summary(layout,parent,config,result,originals,links=None,questions=None,storage=None,aid=None):
+def result_summary(layout,parent,config,result,originals,links=None,questions=None,storage=None,aid=None,topic_names=None):
     p=panel(layout); p.addWidget(text(config.name,'tileTitle',True)); p.addWidget(text(f'{format_number(result.grade)} / {format_number(config.maximum)}','headline'))
     if result.grade is None: p.addWidget(text('No hay preguntas evaluables. No se puede calcular una nota.','muted',True))
     grid=QGridLayout(); grid.setSpacing(9); buttons={}
     for i,(name,metric,role) in enumerate(METRICS):
-        b=MetricButton(name,getattr(result,metric),role,lambda checked=False,k=metric:QuestionReview(parent,config,result,originals,k,questions=questions).exec()); b.setProperty('metric',metric); grid.addWidget(b,i//3,i%3); buttons[metric]=b
+        b=MetricButton(name,getattr(result,metric),role,lambda checked=False,k=metric:QuestionReview(parent,config,result,originals,k,questions=questions,topic_names=topic_names).exec()); b.setProperty('metric',metric); grid.addWidget(b,i//3,i%3); buttons[metric]=b
     p.addLayout(grid)
     p.addWidget(text(f'Puntuación neta: {format_number(result.net)} · Penalización: {config.penalty} por error. Nota = puntuación neta × nota máxima / preguntas evaluables.','muted',True))
     if result.raw_grade!=result.grade: p.addWidget(text('Nota sin límite mínimo: '+format_number(result.raw_grade),'muted'))
@@ -82,18 +82,19 @@ def result_summary(layout,parent,config,result,originals,links=None,questions=No
 
 class QuestionReview(QDialog):
     """One direct dialog for a filtered sequence; no intermediate list."""
-    def __init__(self,parent,config=None,result=None,originals=None,metric=None,links=None,questions=None,storage=None,aid=None,*,items=None,start=0,title=None,assign_topic=None):
+    def __init__(self,parent,config=None,result=None,originals=None,metric=None,links=None,questions=None,storage=None,aid=None,*,items=None,start=0,title=None,assign_topic=None,topic_names=None):
         super().__init__(parent); self.setWindowTitle('Repasar respuestas'); self.resize(850,610)
         screen=self.screen()
         if screen:
             size=screen.availableGeometry(); self.resize(min(850,size.width()-40),min(610,size.height()-70))
-        self.items=list(items if items is not None else items_for(config,result,originals or {},metric,questions)); self.index=max(0,min(start,len(self.items)-1)); self.assign_topic=assign_topic; self.category=title or next((n for n,k,_ in METRICS if k==metric),'Todas las preguntas')
+        self.items=list(items if items is not None else items_for(config,result,originals or {},metric,questions)); self.index=max(0,min(start,len(self.items)-1)); self.assign_topic=assign_topic; self.topic_names=topic_names; self.category=title or next((n for n,k,_ in METRICS if k==metric),'Todas las preguntas')
         l=QVBoxLayout(self); l.setSpacing(12)
         top=QGridLayout(); top.setColumnStretch(0,1); top.setColumnStretch(1,1); top.setColumnStretch(2,1); top.setColumnMinimumWidth(0,240); top.setColumnMinimumWidth(2,240)
         self.heading=text('','heading',True); top.addWidget(self.heading,0,0)
         self.counter=text('','tileTitle'); self.counter.setAlignment(ALIGN.AlignCenter); top.addWidget(self.counter,0,1)
         nav=QHBoxLayout(); nav.addStretch(); self.previous=action('‹ Anterior',lambda:self.move(-1),'softAction'); self.next=action('Siguiente ›',lambda:self.move(1),'primary'); nav.addWidget(self.previous); nav.addWidget(self.next); top.addLayout(nav,0,2); l.addLayout(top)
         self.context=text('','muted',True); l.addWidget(self.context)
+        self.topic_label=text('','tag',True); l.addWidget(self.topic_label); self.topic_label.setVisible(topic_names is not None)
         self.body=QTextBrowser(); self.body.setOpenLinks(False); self.body.setOpenExternalLinks(False); l.addWidget(self.body,1)
         self.footer=text('','tileTitle',True); l.addWidget(self.footer)
         back=action('Volver',self.reject); back.setObjectName('reviewBack'); back.setFixedWidth(130); back.setStyleSheet('QPushButton#reviewBack {text-align:center;}'); l.addWidget(back,0,ALIGN.AlignHCenter)
@@ -107,8 +108,10 @@ class QuestionReview(QDialog):
     def render_question(self):
         n=len(self.items); self.counter.setText(f'{self.index+1 if n else 0}/{n}'); self.previous.setEnabled(self.index>0); self.next.setEnabled(self.index+1<n)
         if not n:
-            self.heading.setText(self.category); self.context.setText(''); self.body.setPlainText('No hay preguntas en esta categoría.'); self.footer.setText(''); return
+            self.heading.setText(self.category); self.context.setText(''); self.topic_label.setText(''); self.body.setPlainText('No hay preguntas en esta categoría.'); self.footer.setText(''); return
         x=self.items[self.index]; self.heading.setText('Pregunta '+x.number)
+        if self.topic_names is not None:
+            name=self.topic_names.get(x.number,'Sin tema vinculado'); self.topic_label.setText(name if name.casefold().startswith('tema ') or name=='Sin tema vinculado' else 'Tema: '+name)
         extra=(' · '+x.question.reference if x.question and x.question.reference else '')+(' · Sustituye a '+x.replaces if x.replaces else '')
         self.context.setText(x.exam+' · '+self.category+' · '+x.status+extra); self.body.setHtml(question_html(x)); self.body.verticalScrollBar().setValue(0)
         self.footer.setText('Solución oficial: '+x.solution+'   ·   Mi respuesta: '+x.answer)

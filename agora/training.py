@@ -41,8 +41,31 @@ def bank(storage):
     return [v for k,v in unique.items() if k not in conflicts]
 
 
+def topic_ids(topic):
+    # Empty selection means General. Preserve compatibility with FIX01 strings.
+    return frozenset([topic] if isinstance(topic,str) and topic else topic or ())
+
+
 def eligible(items,topic,options,statuses):
-    return [x for x in items if (not topic or x['topic_id']==topic) and len(x['question']['options'])==options and x['status'] in statuses]
+    selected=topic_ids(topic)
+    return [x for x in items if (not selected or x['topic_id'] in selected) and len(x['question']['options'])==options and x['status'] in statuses]
+
+
+def answer_state(value):
+    return {'':'pending','-':'blank','X':'annulled'}.get(value,'answered')
+
+
+def progress_groups(payload):
+    config=ExamConfig(**payload['config'])
+    groups={key:[] for key in ('pending','blank','answered','annulled')}
+    for i,value in enumerate(payload['answers']):
+        groups[answer_state(value)].append((i,config.number(i)))
+    return groups
+
+
+def topic_labels(payload):
+    return {x['question']['number']:x.get('topic_name') or 'Sin tema vinculado' for x in payload['items']}
+
 
 
 def generate(items,config,topic='',statuses=EVALUABLE,rng=None):
@@ -54,7 +77,7 @@ def generate(items,config,topic='',statuses=EVALUABLE,rng=None):
     # topic) whenever the available bank and requested size permit it.
     buckets={}
     for item in pool:
-        bucket=item['source_attempt'] if topic else item['topic_id']
+        bucket=item['source_attempt'] if len(topic_ids(topic))==1 else item['topic_id']
         buckets.setdefault(bucket,[]).append(item)
     for bucket in buckets.values(): rng.shuffle(bucket)
     chosen=[]
@@ -68,7 +91,7 @@ def generate(items,config,topic='',statuses=EVALUABLE,rng=None):
     rows=[]
     for i,x in enumerate(chosen):
         q=dict(x['question'],number=config.number(i),reference=''); rows.append(dict(x,question=q))
-    return dict(config=asdict(config),items=rows,key=[x['solution'] for x in rows],answers=['']*config.size,cursor=0,corrected=False,topic=topic,statuses=list(statuses))
+    return dict(config=asdict(config),items=rows,key=[x['solution'] for x in rows],answers=['']*config.size,cursor=0,corrected=False,topic=topic if isinstance(topic,str) else sorted(topic_ids(topic)),statuses=list(statuses))
 
 
 def questions_for(payload):
