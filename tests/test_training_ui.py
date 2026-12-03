@@ -4,7 +4,7 @@ from unittest.mock import patch
 from dataclasses import asdict
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 try:
-    from PySide6.QtWidgets import QApplication,QPushButton,QRadioButton,QMessageBox
+    from PySide6.QtWidgets import QApplication,QPushButton,QRadioButton,QMessageBox,QToolButton,QDialog
     HAS_QT=True
 except ImportError: HAS_QT=False
 
@@ -26,13 +26,33 @@ class TrainingUiTests(unittest.TestCase):
             w=MainWindow(s); w.show(); w.go('training'); self.app.processEvents(); t=w.training_page
             try:
                 with patch('agora.training_ui.sync_topics_visible'):
-                    next(b for b in t.findChildren(QPushButton) if b.text()=='Realizar simulacro' and b.isVisible()).click()
-                t.count.setValue(2); self.assertTrue(t.start.isEnabled()); t.start.click(); self.app.processEvents()
+                    next(b for b in t.findChildren(QToolButton) if b.accessibleName()=='Realizar simulacro' and b.isVisible()).click()
+                t.count.setValue(2); t.name.setText('Mi práctica'); self.assertTrue(t.start.isEnabled()); t.start.click(); self.app.processEvents(); self.assertEqual(t.payload['config']['name'],'Mi práctica')
+                self.assertEqual(len([b for b in t.findChildren(QPushButton) if b.objectName()=='trainingCircle' and b.isVisible()]),2)
                 radio=next(b for b in t.findChildren(QRadioButton) if b.isVisible()); radio.click(); self.assertEqual(t.payload['answers'][0],'A')
                 t.move(1); t.answer('-'); self.assertEqual(t.store.entries()[0][2]['answers'],['A','-'])
                 with patch.object(QMessageBox,'question',return_value=QMessageBox.StandardButton.Yes): t.correct()
                 self.assertTrue(t.store.entries()[0][2]['corrected']); self.assertEqual(len(s.attempts()),1); self.app.processEvents()
                 button=next(b for b in t.findChildren(MetricButton) if b.property('metric')=='blank' and b.isVisible())
-                with patch.object(QuestionReview,'exec',return_value=0) as review: button.click(); review.assert_called_once()
+                def check_review(dlg):
+                    self.assertIn('Sin tema vinculado',dlg.topic_label.text()); return 0
+                with patch.object(QuestionReview,'exec',check_review): button.click()
                 t.history(); self.app.processEvents(); self.assertTrue(any(b.text()=='Abrir' and b.isVisible() for b in t.findChildren(QPushButton)))
             finally: w.close(); w.deleteLater(); self.app.processEvents()
+
+    def test_topic_picker_search_keeps_selection(self):
+        from agora.training_ui import TopicPicker
+        from PySide6.QtCore import Qt
+        topics=[dict(id='a',name='Astronomía',number='23'),dict(id='b',name='Derecho',number='25'),dict(id='c',name='Salud',number='56')]
+        dlg=TopicPicker(None,topics,{'a'}); dlg.query.setText('derecho'); self.assertTrue(dlg.items['a'].isHidden()); dlg.items['b'].setCheckState(Qt.CheckState.Checked); self.assertEqual(dlg.selected,{'a','b'}); dlg.query.clear(); self.assertFalse(dlg.items['a'].isHidden()); dlg.general(); self.assertEqual(dlg.selected,set())
+    def test_question_picker_and_progress(self):
+        from agora.training_ui import QuestionPicker
+        from agora.grading import ExamConfig
+        from PySide6.QtCore import QUrl
+        p=dict(config=asdict(ExamConfig(questions=35,reserves=1)),answers=['A','-','X']+['']*33)
+        dlg=QuestionPicker(None,p,True); self.assertIn('Preguntas sin responder (33)',dlg.browser.toPlainText()); self.assertIn('Preguntas marcadas en blanco (1)',dlg.browser.toPlainText()); dlg.pick_link(QUrl('q:35')); self.assertEqual(dlg.target,35)
+        jump=QuestionPicker(None,p); jump.query.setText('R1'); self.assertTrue(jump.list.item(0).isHidden()); self.assertFalse(jump.list.item(35).isHidden()); jump.pick(jump.list.item(35)); self.assertEqual(jump.target,35)
+    def test_topic_changes_in_viewer(self):
+        from agora.progress_ui import QuestionReview
+        from agora.grading import ExamConfig,evaluate
+        c=ExamConfig(questions=2,reserves=0); dlg=QuestionReview(None,c,evaluate(c,'AA','AA'),{},'correct',topic_names={'1':'Tema 23','2':'Tema 56'}); self.assertEqual(dlg.topic_label.text(),'Tema 23'); dlg.next.click(); self.assertEqual(dlg.topic_label.text(),'Tema 56'); dlg.close()

@@ -5,7 +5,7 @@ from agora.storage import Storage
 from agora.grading import ExamConfig,evaluate
 from agora.questionnaires import Question,QuestionnaireLibrary
 from agora.topics import TopicLibrary,Extracted,Fragment
-from agora.training import bank,eligible,generate,TrainingStore,finish,questions_for
+from agora.training import bank,eligible,generate,TrainingStore,finish,questions_for,progress_groups,topic_labels
 from agora.topic_classifier import sync_all
 
 class TrainingTests(unittest.TestCase):
@@ -59,3 +59,14 @@ class TrainingTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.s.assign_topic(self.aid,'99',self.a)
         self.assertEqual(len(self.s.topic_links(self.aid)[self.aid]),3)
         TopicLibrary(self.s).delete(self.b); self.assertNotIn('1',self.s.topic_links(self.aid)[self.aid])
+
+    def test_multiple_topics_and_snapshot(self):
+        items=bank(self.s)
+        self.assertEqual(len(eligible(items,{self.a,self.b},3,['Error','Acierto','En blanco'])),3)
+        self.assertEqual(len(eligible(items,[self.a,'missing'],3,['Error'])),1)
+        self.assertEqual(eligible(items,['missing'],3,['Error','Acierto','En blanco']),[])
+        p=generate(items,ExamConfig(name='Mi nombre',questions=2,reserves=1),{self.a,self.b},rng=random.Random(12)); self.assertEqual(set(p['topic']),{self.a,self.b}); self.assertEqual(set(topic_labels(p).values()),{'Astronomía','Derecho'}); sid=TrainingStore(self.s).save(p); self.assertEqual(TrainingStore(self.s).entries()[0][2],p)
+    def test_progress_distinguishes_blank_pending_and_reserve(self):
+        p=generate(bank(self.s),ExamConfig(questions=2,reserves=1),rng=random.Random(12)); p['answers']=['','-','X']; self.assertEqual(progress_groups(p),{'pending':[(0,'1')],'blank':[(1,'2')],'answered':[],'annulled':[(2,'R1')]}); p['answers'][0]='A'; self.assertEqual(progress_groups(p)['answered'],[(0,'1')])
+    def test_legacy_general_and_topic_labels(self):
+        p=generate(bank(self.s),ExamConfig(questions=1,reserves=0),self.a); self.assertEqual(p['topic'],self.a); p['items'][0].pop('topic_name'); self.assertEqual(topic_labels(p),{'1':'Sin tema vinculado'})
