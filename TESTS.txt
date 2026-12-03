@@ -539,3 +539,8 @@ Pruebas automatizadas locales: 108 ejecutadas, 99 superadas, 9 omitidas (Qt no d
 - Desplazarse hacia abajo: aparece. Regresar manualmente o pulsar el botón: desaparece.
 - Comprobar tablas interiores, listas añadidas dinámicamente, cambio a una pestaña sin desplazamiento y reducción de contenido. No contar listas ocultas.
 - Dos pruebas Qt en test_scroll_top_fix10.py: omitidas localmente por falta de PySide6; pendientes del workflow Windows. compileall correcto. El clasificador y el workflow de FIX10 se conservan idénticos.
+
+
+## v0.8.16 — BLOCK 08C FIX10B
+
+Compilación 113 del FIX10A: 312 de 313 pruebas superadas; la prueba test_global_button_resets_page_and_visible_table falló por recorrido exterior cero antes de probar el botón. Fixture corregido con altura mínima explícita, tabla visible al inicio, activación de layout y espera acotada del recorrido real; se mantienen las aserciones y se amplían los escenarios. No se simulan rangos ni se deshabilita ninguna prueba. Qt no está instalado en el entorno local, por lo que la ejecución real queda pendiente de GitHub.

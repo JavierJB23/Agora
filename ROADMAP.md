@@ -202,3 +202,8 @@ La compilación 111 del FIX09 se detuvo porque Chocolatey no encontró el paquet
 
 ## v0.8.15 — BLOCK 08C FIX10A (pendiente de validación)
 - Refinar la visibilidad de «Volver arriba»: oculto en la parte superior, visible solo al existir desplazamiento efectivo de la pantalla o de una lista interior visible. Mantener el resto de FIX10 sin cambios.
+
+
+## v0.8.16 — BLOCK 08C FIX10B
+
+Corrección de infraestructura de prueba sobre FIX10A. Pendiente de validar en Windows la prueba de scroll y las mejoras funcionales de FIX10. No avanzar de bloque.

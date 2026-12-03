@@ -467,3 +467,8 @@ La compilación 111 del FIX09 se detuvo porque Chocolatey no encontró el paquet
 ## v0.8.15 — BLOCK 08C FIX10A (visibilidad de Volver arriba)
 
 Corrección exclusivamente de interfaz sobre FIX10. El botón lateral «Volver arriba» se oculta en el inicio de la pantalla incluso cuando existe recorrido vertical disponible. Se muestra si la página activa o una lista/tabla interior visible está desplazada verticalmente; se oculta al regresar al inicio, al cambiar a una sección sin desplazamiento o al ocultar la lista que lo necesitaba. No modifica filtros, selección, desplegables, datos, clasificación, QR ni dependencias. Se comprueba el estado de las barras principales mediante señales y el de las listas dinámicas visibles mediante una revisión periódica ligera (120 ms). Pruebas Qt de navegación añadidas/ampliadas, pendientes de ejecución en GitHub (Qt no disponible localmente).
+
+
+## v0.8.16 — BLOCK 08C FIX10B
+
+Corrección de la prueba Qt de «Volver arriba» tras el fallo de la compilación 113: la página de ensayo tiene una altura mínima explícita superior al viewport y espera a que Qt calcule ambos recorridos reales. Se comprueba visibilidad al desplazar la tabla y la página por separado, retorno manual, pulsación y cambio de apartado. No se altera la interfaz ni el motor de clasificación del FIX10A.
