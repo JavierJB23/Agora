@@ -1,3 +1,9 @@
+v0.9.2 BLOCK 08D FIX03 — validación local (Linux, sin PySide6)
+- Suites test_training*, test_grading, test_review, test_progress, test_topic_progress y test_scroll_top_fix10: 64 pruebas descubiertas; 50 superadas, 14 omitidas por falta de Qt, 0 errores/fallos.
+- Nuevas pruebas de guardado explícito, conservación de copia anterior, fallo de escritura, finalización sin guardado previo y límites dinámicos. Pruebas Qt de aviso y flujo de salida, selector y reservas pendientes de GitHub.
+- Sintaxis de todo el proyecto comprobada. No se ha compilado el EXE Windows ni ejecutado la interfaz Qt localmente. El workflow permanece intacto.
+
+=== Historial anterior ===
 v0.9.1 BLOCK 08D FIX02 — validación local (Linux, sin PySide6)
 - Suites test_training*, test_review: 23 pruebas descubiertas, 16 superadas, 7 omitidas por falta de Qt, 0 fallos. Nuevas regresiones: selección múltiple, filtros, persistencia, compatibilidad de ámbito anterior, estados y reservas; pruebas Qt de selector, navegación y tema en visor pendientes de GitHub.
 - Sintaxis de todo el proyecto correcta. No se ha compilado ni ejecutado el EXE Windows localmente; el workflow existente ejecutará todas las pruebas.

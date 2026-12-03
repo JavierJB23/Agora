@@ -1,3 +1,15 @@
+# Ágora v0.9.2 — BLOCK 08D — FIX03
+
+Base v0.9.1 FIX02. QR y Soluciones guardadas validados previamente. Copiar `%LOCALAPPDATA%\Agora` con la aplicación cerrada antes de actualizar.
+
+- Entrenamiento: tercera tarjeta Continuar simulacro únicamente si existe un entrenamiento en curso guardado. Permite abrir o eliminar borradores guardados. Se conservan los borradores creados por versiones anteriores.
+- Guardar progreso explícito: generar, responder y navegar ya no escriben borradores en disco. Volver, cambiar de módulo o cerrar con cambios pendientes ofrece Guardar y salir, Salir sin guardar o Cancelar. Descartar conserva la última copia explícitamente guardada; un examen nunca guardado desaparece. Corregir guarda el resultado final tras confirmar, como antes. Los errores de guardado no descartan el trabajo.
+- Configuración: el número ordinario comienza en el máximo disponible (hasta 500), reservas en cero. Los filtros y ámbito recalculan ese máximo; las reservas consumen el mismo banco y dejan al menos una ordinaria (hasta 100 reservas). Introducir un número fuera de rango activa el aviso de intervalo. Si no hay preguntas, Generar muestra aviso. Se eliminan las notas técnicas inferiores; filtros compactos con estado visible.
+- Selector de temas: tarjetas de ancho completo, marca de selección, títulos largos con ajuste de línea, búsqueda y selección múltiple conservadas, sin desplazamiento horizontal.
+- Sin cambios en QR, OCR, MiniLM, asociaciones temáticas, puntuación, esquema SQLite o workflow. Validar visualmente en Windows, especialmente diálogo de guardado y límites.
+
+---
+
 # Ágora v0.9.1 — BLOCK 08D — FIX02
 
 Base v0.9.0 FIX01; QR y nueva denominación de soluciones validados por el usuario. Copiar `%LOCALAPPDATA%\Agora` con la aplicación cerrada antes de actualizar.

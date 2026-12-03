@@ -1,3 +1,10 @@
+# Estado actual — v0.9.2 BLOCK 08D FIX03
+
+- FIX02 validado en compilación y observado en Windows. FIX03: guardado explícito de entrenamiento, recuperación de borradores, límites dinámicos, mejoras visuales de filtros y selector de temas. QR y Soluciones guardadas se conservan.
+- Pendiente validar interfaz y compilación Windows antes de STABLE; no se modifica MiniLM ni su generalización pendiente.
+
+---
+
 # Estado actual — v0.9.0 BLOCK 08D FIX01
 
 - FIX10B validado en compilación y cobertura 200/219; temas 56–59 107/107 vinculados. Precisión de asociaciones y generalización pendientes de prueba a ciegas.
