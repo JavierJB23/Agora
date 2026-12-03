@@ -1,3 +1,9 @@
+# Estado actual — v0.9.4 BLOCK 08D FIX04
+
+- FIX03A compilado y probado. FIX04: recuentos en selector, configuración compacta, tema destacado en el visor, botones de perspectiva en Mi progreso y fechas locales legibles. Pendiente validar Windows. Sin cambios en QR, MiniLM, puntuación o persistencia.
+
+---
+
 # Estado actual — v0.9.3 BLOCK 08D FIX03A
 
 - Corrección de compilación FIX03: verificar coherencia de archivos, proteger pruebas Qt ante diálogos bloqueados y limitar duración del workflow. Sin cambios de funcionalidad. Pendiente validación Windows.

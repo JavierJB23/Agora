@@ -1,3 +1,16 @@
+# Ágora v0.9.4 — BLOCK 08D — FIX04
+
+Base v0.9.3 FIX03A compilada y probada por el usuario. Revisión visual sin cambios en clasificación, puntuación, QR ni almacenamiento.
+
+- Selector de temas: recuento de preguntas únicas disponibles para cada tema, según alternativas y filtros de resultado activos, incluido cero. Total seleccionado; General incluye también preguntas sin tema vinculado.
+- Configuración: campos numéricos de 130 px, «máx.» adyacente, selectores y botón de generación compactos. Resumen de temas seleccionados centrado y en negrita, con nombres completos.
+- Visor de entrenamiento: banda temática centrada de 19 px y negrita, se actualiza al navegar.
+- Mi progreso: botones exclusivos Por simulacro / Por temas encima de los filtros de cada vista. La agrupación temporal de la gráfica sigue disponible en la vista por simulacro.
+- Historial y Continuar simulacro: fecha DD/MM/AAAA · HH:MM en hora local del PC, sin alterar los timestamps guardados.
+- Sin dependencias nuevas. Workflow de FIX03A intacto; huellas de coherencia actualizadas. Validación Qt/Windows pendiente.
+
+---
+
 # Ágora v0.9.3 — BLOCK 08D — FIX03A
 
 Corrección de compilación sobre FIX03. Sin cambios funcionales salvo versión. El registro de compilación 117 sugiere pruebas FIX02 mezcladas con código FIX03; no se dispone del traceback completo. Subir también tests, scripts y `.github/workflows/windows.yml`, respetando rutas. El workflow verifica los seis archivos críticos de Entrenamiento antes de instalar dependencias, ejecuta toda la suite con trazas ante bloqueos y un límite de 15 minutos para las pruebas (30 para el job). Las pruebas de selector y diálogos se refuerzan; ninguna se elimina. Para futuras revisiones actualizar las huellas de scripts/run_tests.py cuando cambien los archivos comprobados. Qt y EXE pendientes de validación Windows.

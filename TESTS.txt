@@ -1,3 +1,9 @@
+v0.9.4 BLOCK 08D FIX04 — validación local (Linux, sin PySide6)
+- Suites test_training*, test_topic_progress, test_progress, test_review, test_grading, test_scroll_top_fix10: 66 descubiertas, 52 superadas, 14 omitidas (Qt), 0 fallos/errores.
+- Nuevas pruebas de recuento de preguntas elegibles y formato de fecha local. Comprobaciones TZ=Europe/Madrid: UTC a CET/CEST y cambio de día correctos.
+- Pruebas Qt ampliadas: recuentos y búsqueda, límites compactos, tema destacado y botones de perspectiva. Pendientes de ejecución en GitHub. Sintaxis Python y verificador de revisión correctos.
+- No se ejecutó toda la suite ni se compiló el EXE Windows localmente.
+
 v0.9.3 BLOCK 08D FIX03A — validación local (Linux, sin PySide6)
 - Entrenamiento: 19 pruebas descubiertas, 13 superadas, 6 omitidas por falta de Qt, 0 fallos.
 - Verificación de revisión: acepta los archivos correctos, rechaza de forma reproducible un test del selector de FIX02 mezclado con FIX03A. Sintaxis Python y YAML correctas.
