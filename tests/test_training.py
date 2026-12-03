@@ -5,7 +5,7 @@ from agora.storage import Storage
 from agora.grading import ExamConfig,evaluate
 from agora.questionnaires import Question,QuestionnaireLibrary
 from agora.topics import TopicLibrary,Extracted,Fragment
-from agora.training import bank,eligible,generate,TrainingStore,TrainingDraft,training_limits,finish,questions_for,progress_groups,topic_labels
+from agora.training import bank,eligible,generate,TrainingStore,TrainingDraft,training_limits,finish,questions_for,progress_groups,topic_labels,topic_availability,training_date
 from agora.topic_classifier import sync_all
 
 class TrainingTests(unittest.TestCase):
@@ -21,6 +21,22 @@ class TrainingTests(unittest.TestCase):
         c=ExamConfig(name=name,questions=len(qs),reserves=0)
         ref=QuestionnaireLibrary(self.s).archive(name+'.pdf',name.encode(),qs,[])
         return self.s.save_attempt(dict(config=asdict(c),key=key,answers=answers,key_source='official.pdf',questionnaire_ref=ref,mode='manual',corrected=True,stage=3))
+    def test_topic_availability_matches_generation(self):
+        items=bank(self.s)
+        self.assertEqual(topic_availability(items,3,['Acierto','Error','En blanco']),{self.a:2,self.b:1})
+        self.assertEqual(topic_availability(items,3,['Error']),{self.a:1})
+        self.assertEqual(topic_availability(items,4,['Error']),{})
+        self.assertEqual(topic_availability(items,3,[]),{})
+        items[0]['topic_id']=''
+        self.assertEqual(sum(topic_availability(items,3,['Acierto','Error','En blanco']).values()),3)
+        self.assertEqual(topic_availability(items,3,['Acierto','Error','En blanco'])[''],1)
+    def test_training_date_local_display(self):
+        from datetime import datetime
+        stamp='2026-12-03T17:23:58.414394+00:00'
+        expected=datetime.fromisoformat(stamp).astimezone().strftime('%d/%m/%Y · %H:%M')
+        self.assertEqual(training_date(stamp),expected)
+        self.assertRegex(training_date(stamp),r'^\d{2}/\d{2}/\d{4} · \d{2}:\d{2}$')
+        self.assertEqual(training_date('invalid'),'Fecha no disponible')
     def test_filters_and_mix(self):
         items=bank(self.s); self.assertEqual(len(items),3)
         self.assertEqual(len(eligible(items,self.a,3,['Error','Acierto'])),2)

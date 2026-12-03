@@ -31,7 +31,7 @@ class TrainingUiTests(unittest.TestCase):
             try:
                 with patch('agora.training_ui.sync_topics_visible'):
                     next(b for b in t.findChildren(QToolButton) if b.accessibleName()=='Realizar simulacro' and b.isVisible()).click()
-                self.assertEqual(t.count.value(),2); self.assertEqual(t.count_limit.text(),'máx.'); t.reserve.setValue(1); self.assertEqual(t.count.value(),1); t.reserve.setValue(0); self.assertEqual(t.count.value(),2); t.name.setText('Mi práctica'); self.assertTrue(t.start.isEnabled()); t.start.click(); self.app.processEvents(); self.assertEqual(t.payload['config']['name'],'Mi práctica')
+                self.assertEqual(t.count.value(),2); self.assertEqual(t.count_limit.text(),'máx.'); self.assertEqual(t.count.width(),130); self.assertEqual(t.reserve.width(),130); t.reserve.setValue(1); self.assertEqual(t.count.value(),1); t.reserve.setValue(0); self.assertEqual(t.count.value(),2); t.name.setText('Mi práctica'); self.assertTrue(t.start.isEnabled()); t.start.click(); self.app.processEvents(); self.assertEqual(t.payload['config']['name'],'Mi práctica')
                 self.assertEqual(len([b for b in t.findChildren(QPushButton) if b.objectName()=='trainingCircle' and b.isVisible()]),2)
                 radio=next(b for b in t.findChildren(QRadioButton) if b.isVisible()); radio.click(); self.assertEqual(t.payload['answers'][0],'A')
                 t.move(1); t.answer('-'); self.assertEqual(t.store.entries(),[]); self.assertTrue(t.save_progress()); self.assertEqual(t.store.entries()[0][2]['answers'],['A','-'])
@@ -48,11 +48,11 @@ class TrainingUiTests(unittest.TestCase):
         from agora.training_ui import TopicPicker
         from PySide6.QtCore import Qt
         topics=[dict(id='a',name='Astronomía',number='23'),dict(id='b',name='Derecho',number='25'),dict(id='c',name='Salud',number='56')]
-        dlg=TopicPicker(None,topics,{'a'}); dlg.show(); self.app.processEvents()
+        dlg=TopicPicker(None,topics,{'a'},{'a':23,'b':1,'c':0,'':19}); dlg.show(); self.app.processEvents()
         try:
-            self.assertTrue(dlg.items['a'].isChecked()); dlg.query.setText('derecho')
+            self.assertTrue(dlg.items['a'].isChecked()); self.assertEqual(dlg.items['a'].count_label.text(),'23 preguntas'); self.assertEqual(dlg.items['b'].count_label.text(),'1 pregunta'); self.assertEqual(dlg.items['c'].count_label.text(),'0 preguntas'); self.assertIn('23 preguntas disponibles',dlg.summary.text()); dlg.query.setText('derecho')
             self.assertTrue(dlg.items['a'].isHidden()); self.assertFalse(dlg.items['b'].isHidden())
-            dlg.items['b'].click(); self.assertEqual(dlg.selected,{'a','b'})
+            dlg.items['b'].click(); self.assertEqual(dlg.selected,{'a','b'}); self.assertIn('24 preguntas disponibles',dlg.summary.text())
             dlg.query.clear(); self.assertFalse(dlg.items['a'].isHidden()); self.assertTrue(dlg.items['a'].isChecked())
             dlg.general(); self.assertEqual(dlg.selected,set()); self.assertEqual(dlg.result(),QDialog.DialogCode.Accepted)
         finally: dlg.close(); dlg.deleteLater(); self.app.processEvents()
@@ -66,7 +66,7 @@ class TrainingUiTests(unittest.TestCase):
     def test_topic_changes_in_viewer(self):
         from agora.progress_ui import QuestionReview
         from agora.grading import ExamConfig,evaluate
-        c=ExamConfig(questions=2,reserves=0); dlg=QuestionReview(None,c,evaluate(c,'AA','AA'),{},'correct',topic_names={'1':'Tema 23','2':'Tema 56'}); self.assertEqual(dlg.topic_label.text(),'Tema 23'); dlg.next.click(); self.assertEqual(dlg.topic_label.text(),'Tema 56'); dlg.close()
+        c=ExamConfig(questions=2,reserves=0); dlg=QuestionReview(None,c,evaluate(c,'AA','AA'),{},'correct',topic_names={'1':'Tema 23','2':'Tema 56'}); self.assertEqual(dlg.topic_label.text(),'Tema 23'); self.assertIn('font-size:19px',dlg.topic_label.styleSheet()); dlg.next.click(); self.assertEqual(dlg.topic_label.text(),'Tema 56'); dlg.close()
 
     def test_leave_and_continue_only_saved_drafts(self):
         from agora.ui import MainWindow

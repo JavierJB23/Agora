@@ -59,8 +59,8 @@ class TopicUITests(unittest.TestCase):
         from unittest.mock import patch
         with TemporaryDirectory() as d:
             s=Storage(d); aid=s.save_attempt(payload('Simulacro 45','ABCAB')); before=s.load_attempt(aid)
-            p=ProgressPage(s,lambda:None); p.show(); p.refresh(); p.perspective.setCurrentIndex(1); self.app.processEvents()
-            self.assertTrue(p.topic_search.isVisible()); self.assertFalse(p.search.isVisible())
+            p=ProgressPage(s,lambda:None); p.show(); p.refresh(); p.perspective_buttons['topic'].click(); self.app.processEvents()
+            self.assertTrue(p.topic_search.isVisible()); self.assertFalse(p.search.isVisible()); self.assertFalse(p.group.isVisible()); self.assertTrue(p.perspective_buttons['topic'].isChecked()); self.assertFalse(p.perspective_buttons['attempt'].isChecked())
             self.assertFalse(any(b.text()=='Ver progreso' and b.isVisible() for b in p.findChildren(QPushButton)))
             s.replace_topic_links(aid,{'1':link(7),'2':link(7)}); p.refresh(); self.app.processEvents()
             p.topic_search.setText('tema 99'); self.app.processEvents(); self.assertFalse(any(b.text()=='Ver progreso' and b.isVisible() for b in p.findChildren(QPushButton)))
@@ -68,4 +68,4 @@ class TopicUITests(unittest.TestCase):
             with patch.object(TopicDetail,'exec',return_value=0) as run:
                 next(b for b in p.findChildren(QPushButton) if b.text()=='Ver progreso' and b.isVisible()).click(); run.assert_called_once()
             dlg=TopicDetail(p,topic_responses(completed_attempts(s.attempts()),s.topic_links())); self.assertEqual(dlg.table.rowCount(),2); self.assertEqual(dlg.table.item(0,0).text(),'Simulacro 45'); dlg.metric.setCurrentIndex(2); self.assertEqual(dlg.table.rowCount(),0); dlg.close()
-            p.perspective.setCurrentIndex(0); self.app.processEvents(); self.assertTrue(p.search.isVisible()); self.assertEqual(s.load_attempt(aid),before); p.close()
+            p.perspective_buttons['attempt'].click(); self.app.processEvents(); self.assertTrue(p.search.isVisible()); self.assertTrue(p.group.isVisible()); self.assertFalse(p.topic_search.isVisible()); self.assertTrue(p.perspective_buttons['attempt'].isChecked()); self.assertEqual(s.load_attempt(aid),before); p.close()
