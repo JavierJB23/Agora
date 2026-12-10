@@ -9,13 +9,14 @@ MAX_BYTES=100*1024*1024
 IMAGE_EXTENSIONS=('.jpg','.jpeg','.png')
 KEY_EXTENSIONS=('.pdf','.docx',*IMAGE_EXTENSIONS)
 PAIR=re.compile(r'(?<![\w])(?:(R(?:ESERVA)?)[ \t]*-?[ \t]*)?(\d{1,3})[ \t]*[.):\-]?[ \t]*(ANULAD[AO]|[A-EX])(?=$|[\s,;|])',re.I)
-TITLE=re.compile(r'^\s*(?:respuestas\s+correctas|soluciones(?:\s+correctas)?|solucionario|plantilla\s+de\s+(?:respuestas|soluciones)(?:\s+correctas)?)\b',re.I)
+TITLE=re.compile(r'^\s*(?:simulacro\s+\d+\s*[,.:–-]\s*)?(?:respuestas\s+correctas|soluciones(?:\s+correctas)?|solucionario|plantilla\s+de\s+(?:respuestas|soluciones)(?:\s+correctas)?)\b',re.I)
 RES=re.compile(r'(?:preguntas\s+de\s+reserva|preguntas\s+reserva|reservas?|respuestas\s+de\s+reserva)\s*:',re.I)
 
 @dataclass(frozen=True)
 class ImportedKey:
     ordinary: tuple
     reserves: tuple
+    crossed: tuple = ()  # printed numbers with both fields crossed out; require confirmation
     @property
     def key(self): return list(self.ordinary+self.reserves)
     @property
@@ -25,8 +26,14 @@ def parse_pages(pages):
     pages=[unicodedata.normalize('NFKC',p).replace('\u200b','').replace('\ufeff','').replace('\xa0',' ') for p in pages]
     lines=[line for page in pages for line in page.splitlines()]
     headings=[i for i,line in enumerate(lines) if TITLE.match(line)]
-    # A questionnaire may precede its explicit answer section. Use the final heading.
-    if headings: lines=lines[headings[-1]+1:]
+    # A questionnaire may precede its explicit answer section. Never discard
+    # already complete answer rows when the header is repeated on later pages.
+    if headings:
+        before=lines[:headings[-1]]
+        earlier_rows=any(PAIR.search(l) and not PAIR.sub('',l).strip(' \t,;|') for l in before)
+        if earlier_rows:
+            raise ValueError('Hay varias cabeceras de soluciones; comprueba el documento completo.')
+        lines=lines[headings[-1]+1:]
     ordinary={}; reserves={}; reserve_x=None; global_reserve=False
     for raw in lines:
         if not raw.strip(): continue
@@ -55,6 +62,92 @@ def parse_pages(pages):
         missing=[prefix+str(n) for n in range(1,max(d,default=0)+1) if n not in d]
         if missing: raise ValueError('Faltan soluciones: '+', '.join(missing[:25])+'. No se ha importado ninguna respuesta.')
     return ImportedKey(tuple(ordinary[n] for n in sorted(ordinary)),tuple(reserves[n] for n in sorted(reserves)))
+
+# Accept official tables with institutional headings without treating arbitrary prose
+# as answers. A row is accepted only when all its content is number/letter pairs.
+OFFICIAL_TITLE=re.compile(r'\b(?:plantilla\s+(?:de\s+)?(?:respuestas?|soluciones)|respuestas\s+(?:del?\s+)?ejercicio|respuestas\s+correctas|solucionario|preguntas?\s+respuestas?)\b',re.I)
+ROW_START=re.compile(r'^\s*(?:R(?:ESERVA)?\s*)?\d{1,3}(?:\s|[.):\-]|[A-EX])',re.I)
+# Numeric rows outside a recognized table are not silently dropped if they look
+# like damaged answers. Permit known numeric exam headings/dates, not arbitrary
+# malformed entries at the end of the last table.
+NUMBERED_CONTENT=re.compile(r'^\s*(?:R(?:ESERVA)?\s*)?\d{1,3}\s*[.):\-]?\s*[^\d\s].*$',re.I)
+NUMERIC_HEADER=re.compile(r'^\s*(?:\d{1,3}\s*(?:[.ºª]\s*)?(?:ejercicio|prueba|plazas?)\b|\d{1,2}\s+de\s+[a-záéíóúñ]+\s+de\s+\d{4}\b)',re.I)
+
+def parse_document_pages(pages):
+    """Strict legacy parser plus a conservative layout-table fallback."""
+    try:
+        return parse_pages(pages)
+    except ValueError as original:
+        normalized=[unicodedata.normalize('NFKC',p).replace('\u200b','').replace('\ufeff','').replace('\xa0',' ') for p in pages]
+        if not any(OFFICIAL_TITLE.search(p) for p in normalized): raise original
+        rows=[]
+        models=set()
+        for page in normalized:
+            for line in page.splitlines():
+                if OFFICIAL_TITLE.search(line) or re.match(r'^\s*modelo\b',line,re.I):
+                    models.update(m.upper() for m in re.findall(r'\bmodelo\s+([A-E])\b',line,re.I))
+        if len(models)>1: raise ValueError('Hay varios modelos de examen en el documento. Importa cada solucionario por separado.')
+        for page in normalized:
+            lines=page.splitlines()
+            pure=[i for i,l in enumerate(lines) if PAIR.search(l) and not PAIR.sub('',l).strip(' \t,;|')]
+            if not pure:
+                # Cover / instructions without a table are not solution rows.
+                if any(ROW_START.match(l) and (PAIR.search(l) or (NUMBERED_CONTENT.match(l) and not NUMERIC_HEADER.match(l))) for l in lines): raise original
+                continue
+            first,last=pure[0],pure[-1]
+            for i,line in enumerate(lines):
+                if not line.strip(): continue
+                if i in pure or RES.search(line): rows.append(line); continue
+                if first<=i<=last:
+                    # No silent loss of malformed answers inside the table.
+                    if OFFICIAL_TITLE.search(line) and not ROW_START.match(line): continue
+                    raise original
+                if ROW_START.match(line) and (PAIR.search(line) or (NUMBERED_CONTENT.match(line) and not (i<first and NUMERIC_HEADER.match(line)))):
+                    raise original
+        if not rows: raise original
+        return parse_pages(['\n'.join(rows)])
+
+
+def crossed_pdf_numbers(data, key):
+    """Find vector strike-through on BOTH number and its adjacent letter.
+    Only a review hint: graphical marks do not prove official annulment.
+    """
+    import pypdfium2 as pdfium
+    found=set()
+    doc=pdfium.PdfDocument(data)
+    try:
+        for page in doc:
+            try:
+                tp=page.get_textpage()
+                try:
+                    paths=[]; fields=[]
+                    for obj in page.get_objects(textpage=tp):
+                        if obj.type==2:
+                            l,b,r,t=obj.get_bounds()
+                            if 2<=r-l<=65 and 0<=t-b<=3: paths.append((l,b,r,t))
+                        elif obj.type==1:
+                            text=obj.extract().strip(); bounds=obj.get_bounds()
+                            if re.fullmatch(r'\d{1,3}|[A-Ea-e]',text): fields.append((text,bounds))
+                    def crossed(box):
+                        l,b,r,t=box; h=t-b; w=r-l
+                        return h>3 and w>1 and any(b+.15*h <= (y+z)/2 <= b+.85*h and min(r,x2)-max(l,x1)>=.75*w and x2-x1<=w*2.5 for x1,y,x2,z in paths)
+                    for text,box in fields:
+                        if not text.isdigit() or not crossed(box): continue
+                        n=int(text)
+                        if not 1<=n<=len(key.ordinary): continue
+                        l,b,r,t=box; h=t-b
+                        right=sorted(((a,bb) for a,bb in fields if bb[0]>=r-1 and abs(bb[1]-b)<=max(3,h*.4)),key=lambda item:item[1][0])
+                        if right and right[0][0].upper()==key.ordinary[n-1] and right[0][1][0]-r<100 and crossed(right[0][1]): found.add(n)
+                finally: tp.close()
+            finally: page.close()
+    finally: doc.close()
+    return tuple(sorted(found))
+
+
+def resolve_crossed(key, annul):
+    ordinary=tuple('X' if annul and n in key.crossed else v for n,v in enumerate(key.ordinary,1))
+    return ImportedKey(ordinary,key.reserves)
+
 
 def read_docx(data):
     ns='{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
@@ -215,11 +308,19 @@ def extract_key(data, filename):
         reader=PdfReader(BytesIO(data))
         if reader.is_encrypted: raise ValueError('El PDF está protegido. Guarda una copia sin contraseña.')
         if len(reader.pages)>300: raise ValueError('El PDF supera 300 páginas. Importa solo el solucionario.')
-        pages=[p.extract_text(extraction_mode='layout') or '' for p in reader.pages]
+        from .pdf_pages import layout_text
+        pages=[layout_text(p) for p in reader.pages]
         if any(not p.strip() for p in pages):
-            if len(pages)>20: raise ValueError('Importa un máximo de 20 páginas escaneadas.')
-            from .omr import decode
-            images=decode(filename,data); pages=[p if p.strip() else ocr_text(im) for p,im in zip(pages,images)]
+            from .pdf_pages import textless_page_image
+            scanned=0
+            for i,text in enumerate(pages):
+                if text.strip(): continue
+                im=textless_page_image(data,i)
+                if im is None: continue
+                scanned+=1
+                if scanned>20: raise ValueError('Importa un máximo de 20 páginas escaneadas por solucionario.')
+                pages[i]=ocr_text(im)
+                if not pages[i].strip(): raise ValueError(f'No se pudo leer la página {i+1} del solucionario. Revisa el original.')
     elif ext=='.docx':
         pages=read_docx(data)
         if not any(p.strip() for p in pages):
@@ -229,7 +330,12 @@ def extract_key(data, filename):
         from .omr import decode
         pages=[ocr_text(im) for im in decode(filename,data)]
     else: raise ValueError('Usa PDF, Word .docx o una imagen JPG/PNG.')
-    return parse_pages(pages)
+    key=parse_document_pages(pages)
+    if ext=='.pdf':
+        try: crossed=crossed_pdf_numbers(data,key)
+        except (ValueError,RuntimeError,OSError): crossed=()
+        if crossed: key=ImportedKey(key.ordinary,key.reserves,crossed)
+    return key
 
 
 def docx_images(data):

@@ -37,7 +37,7 @@ def import_model(parent):
 
 def receive_items(parent,items):
     d=QDialog(parent); d.setWindowTitle('Aprender modelo en blanco'); d.setMinimumWidth(460); l=QVBoxLayout(d); form=QGridLayout(); l.addLayout(form)
-    name=QLineEdit(Path(items[0][0]).stem[:100]); name.setMaxLength(100); form.addWidget(QLabel('Nombre del modelo'),0,0); form.addWidget(name,0,1); form.setColumnStretch(1,1)
+    name=QLineEdit(); name.setMaxLength(2147483647); name.setText(Path(items[0][0]).stem); form.addWidget(QLabel('Nombre del modelo'),0,0); form.addWidget(name,0,1); form.setColumnStretch(1,1)
     fields=[]
     for i,(title,lo,hi,value) in enumerate([('Preguntas ordinarias',1,500,120),('Preguntas de reserva',0,100,0),('Casillas impresas por fila',2,5,3)],1):
         w=SafeSpinBox(); w.setRange(lo,hi); w.setValue(value); fields.append(w); form.addWidget(QLabel(title),i,0); form.addWidget(w,i,1)

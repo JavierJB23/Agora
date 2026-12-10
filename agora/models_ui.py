@@ -68,7 +68,7 @@ class ModelEditor(QDialog):
         def add(title,w,key,container=None):
             form.addWidget(label(title,wrap=True),self.row,0); form.addWidget(container if container is not None else w,self.row,1); self.row+=1; self.fields[key]=w
         for key,title in [('name','Nombre'),('title','Título de la hoja')]:
-            w=QLineEdit(getattr(model,key)); w.setMaxLength(100); w.setReadOnly(read_only); add(title,w,key); w.textChanged.connect(self.schedule)
+            w=QLineEdit(); w.setMaxLength(100 if key=='title' else 2147483647); w.setText(getattr(model,key)); w.setReadOnly(read_only); add(title,w,key); w.textChanged.connect(self.schedule)
         for key,title,lo,hi in [('questions','Preguntas ordinarias',1,500),('reserves','Preguntas de reserva',0,100),('options','Opciones por pregunta',2,5),('columns','Columnas máximas',1,4),('size','Casilla (mm)',4,8),('margin','Margen (mm)',10,22)]:
             if read_only:
                 w=QLineEdit(str(getattr(model,key))); w.setReadOnly(True); add(title,w,key)
@@ -140,7 +140,7 @@ class ModelEditor(QDialog):
     def export(self):
         self.refresh()
         if not self.data: return
-        name=''.join(c if c not in '<>:"/\\|?*' else '_' for c in self.current.name)+'.pdf'; path,_=QFileDialog.getSaveFileName(self,'Exportar modelo PDF',name,'PDF (*.pdf)')
+        name=''.join(c if c not in '<>:"/\\|?*' else '_' for c in self.current.name)[:100]+'.pdf'; path,_=QFileDialog.getSaveFileName(self,'Exportar modelo PDF',name,'PDF (*.pdf)')
         if path:
             try: Path(path if path.lower().endswith('.pdf') else path+'.pdf').write_bytes(self.data)
             except OSError as e: QMessageBox.warning(self,'No se pudo exportar',str(e))
@@ -275,7 +275,7 @@ class ModelsPage(QWidget):
         from .external_ui import edit_model
         edit_model(self,mid,name,meta,lib); self.refresh_external()
     def rename_external(self,lib,mid,name):
-        new,ok=QInputDialog.getText(self,'Renombrar modelo','Nombre del modelo',text=name)
+        new,ok=QInputDialog.getMultiLineText(self,'Renombrar modelo','Nombre del modelo',text=name)
         if ok:
             try: lib.rename(mid,new); self.refresh_external()
             except Exception as e: QMessageBox.warning(self,'No se pudo renombrar',str(e))
@@ -304,12 +304,12 @@ class ModelsPage(QWidget):
         if mid is None and m in PRESETS: m=replace(m,name=m.name+' personalizado')
         dlg=ModelEditor(self,m,lambda value:self.library.save(value,mid)); dlg.exec(); self.refresh()
     def download(self,m):
-        name=''.join(c if c not in '<>:"/\\|?*' else '_' for c in m.name)+'.pdf'; path,_=QFileDialog.getSaveFileName(self,'Descargar modelo',name,'PDF (*.pdf)')
+        name=''.join(c if c not in '<>:"/\\|?*' else '_' for c in m.name)[:100]+'.pdf'; path,_=QFileDialog.getSaveFileName(self,'Descargar modelo',name,'PDF (*.pdf)')
         if path:
             try: Path(path if path.lower().endswith('.pdf') else path+'.pdf').write_bytes(pdf_bytes(m))
             except Exception as e: QMessageBox.warning(self,'No se pudo exportar',str(e))
     def rename(self,mid,m):
-        name,ok=QInputDialog.getText(self,'Renombrar modelo','Nombre del modelo',text=m.name)
+        name,ok=QInputDialog.getMultiLineText(self,'Renombrar modelo','Nombre del modelo',text=m.name)
         if ok:
             try: self.library.save(replace(m,name=name.strip()),mid); self.refresh()
             except Exception as e: QMessageBox.warning(self,'No se pudo renombrar',str(e))

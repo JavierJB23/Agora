@@ -98,7 +98,7 @@ def suggest_metadata(name,extracted):
         if re.fullmatch(r'tema\s*\d+',first,re.I) and len(extracted.fragments)>1:
             next_text=extracted.fragments[1].text.strip()
             if 5<=len(next_text)<=170: title+=' · '+next_text.rstrip('.')
-    return title[:200] or 'Nuevo tema',number
+    return title or 'Nuevo tema',number
 
 
 def schema(db):
@@ -117,8 +117,8 @@ class TopicLibrary:
     @staticmethod
     def metadata(name,number='',category=''):
         name=name.strip(); number=number.strip(); category=category.strip()
-        if not name or len(name)>200: raise ValueError('Introduce un nombre de 1 a 200 caracteres.')
-        if len(number)>20 or len(category)>120: raise ValueError('Número o bloque demasiado largo.')
+        if not name: raise ValueError('Introduce un nombre para el tema.')
+        if len(number)>20: raise ValueError('Número de tema demasiado largo.')
         return name,number,category
     @staticmethod
     def digest(data): return sha256(data).hexdigest()

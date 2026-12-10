@@ -85,7 +85,7 @@ class Storage:
             if ref in linked: continue
             try:
                 k=extract_key(data,name)
-                c=ExamConfig(name=Path(name).stem[:120] or 'Solución',questions=len(k.ordinary),reserves=len(k.reserves),options=max(3,k.options))
+                c=ExamConfig(name=Path(name).stem or 'Solución',questions=len(k.ordinary),reserves=len(k.reserves),options=max(3,k.options))
                 p={'config':asdict(c),'key':k.key,'key_source':name,'document_ref':ref}
             except Exception:
                 continue  # keep the original available for consultation / later registration
@@ -171,7 +171,7 @@ class Storage:
 
     def save_template(self, name, payload, replace_id=None):
         name=name.strip()
-        if not name or len(name)>120: raise ValueError('Introduce un nombre de hasta 120 caracteres.')
+        if not name: raise ValueError('Introduce un nombre.')
         with self.connection() as db:
             if replace_id is None:
                 db.execute('UPDATE template_sequence SET last_id=last_id+1 WHERE id=1')
@@ -187,7 +187,7 @@ class Storage:
 
     def rename_template(self, template_id, name):
         name=name.strip()
-        if not name or len(name)>120: raise ValueError('Introduce un nombre de hasta 120 caracteres.')
+        if not name: raise ValueError('Introduce un nombre.')
         with self.connection() as db:
             rows=db.execute('SELECT id,name,payload FROM manual_templates').fetchall()
             if any(t!=template_id and n.casefold()==name.casefold() for t,n,_ in rows):

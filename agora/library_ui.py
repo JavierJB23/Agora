@@ -15,6 +15,24 @@ def export_document(parent,name,data):
         except OSError as e: QMessageBox.warning(parent,'No se pudo guardar la copia',str(e))
 
 
+def open_original_document(parent,name,data):
+    """Open a separate byte-identical copy in the OS-associated viewer."""
+    from tempfile import mkdtemp
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QDesktopServices
+    try:
+        suffix=Path(name).suffix.lower()
+        if suffix not in ('.pdf','.docx','.jpg','.jpeg','.png'):
+            raise ValueError('Formato de documento no admitido.')
+        folder=Path(mkdtemp(prefix='Agora-original-'))
+        copy=folder/('Documento original'+suffix)
+        copy.write_bytes(data)
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(copy))):
+            raise OSError('No hay una aplicación asociada para abrir este tipo de archivo.')
+    except (OSError,ValueError) as e:
+        QMessageBox.warning(parent,'No se pudo abrir el documento',str(e)+' Puedes guardar una copia con Descargar.')
+
+
 def consult_document(parent,storage,ref):
     try: name,data=storage.load_solution_document(ref)
     except Exception as e: QMessageBox.warning(parent,'Documento no disponible',str(e)); return

@@ -120,15 +120,36 @@ def parse_fragments(fragments):
 def extract_questions(name,data):
     suffix=Path(name).suffix.lower()
     if suffix not in EXTENSIONS or not data or len(data)>MAX_BYTES: raise ValueError('Formato o tamaño no válido.')
-    fragments=[]
+    fragments=[]; extraction_warnings=[]
     if suffix=='.pdf':
         from pypdf import PdfReader
         reader=PdfReader(BytesIO(data))
         if reader.is_encrypted and not reader.decrypt(''): raise ValueError('PDF protegido.')
         if len(reader.pages)>300: raise ValueError('El PDF supera 300 páginas.')
+        from .pdf_pages import layout_text
         for i,p in enumerate(reader.pages,1):
-            text=p.extract_text(extraction_mode='layout') or ''
-            if not text.strip(): raise ValueError(f'Página {i} sin texto seleccionable. Utiliza un PDF con texto o Word.')
+            text=layout_text(p)
+            if not text.strip():
+                from .pdf_pages import textless_page_image
+                im=textless_page_image(data,i-1)
+                if im is None: continue
+                from .topic_ocr import printed_text
+                from PIL import Image
+                text=printed_text(Image.fromarray(im))
+                if not text.strip():
+                    extraction_warnings.append(f'Página {i} sin texto legible: comprueba que no contenga preguntas.')
+                    continue
+                extraction_warnings.append(f'Página {i} leída mediante OCR: revisa los enunciados y alternativas.')
+            # Before the first question, discard covers / instruction pages with
+            # no numbered question and alternatives. Do not discard continuation
+            # pages after the first question: they can contain split alternatives.
+            ls=[clean(l) for l in text.splitlines() if clean(l)]
+            anchors=any(Q.match(l) or OPT.match(l) or RES.fullmatch(l) or KEY.fullmatch(l) for l in ls)
+            if not fragments and not anchors: continue
+            # Standalone covers, instructions and page-number-only sheets are
+            # not continuations of the last alternative. Keep unmarked prose
+            # when it could be a genuine split question across pages.
+            if not anchors and (all(re.fullmatch(r'(?:p[aá]gina\s*)?\d+(?:\s*/\s*\d+)?',l,re.I) for l in ls) or (ls and re.match(r'^[«“\"]?(?:pruebas? selectivas?|instrucciones(?: generales)?|portada|cuadernillo de examen|fin del examen)\b',ls[0],re.I))): continue
             fragments.append((f'Página {i}',text))
     elif suffix=='.docx':
         doc=extract_topic(name,data)
@@ -136,7 +157,18 @@ def extract_questions(name,data):
         fragments=[(f.reference,f.text) for f in doc.fragments]
     else:
         raise ValueError('La lectura de enunciados desde imágenes queda pendiente; utiliza PDF con texto o Word.')
-    return parse_fragments(fragments)
+    questions,warnings=parse_fragments(fragments)
+    # OCR is approximate; flag all questions beginning on an OCR page.
+    from dataclasses import replace
+    ocr_refs={w.split(" leída",1)[0] for w in extraction_warnings if " leída" in w}
+    if ocr_refs:
+        flagged=set()
+        for i,q in enumerate(questions):
+            if q.reference in ocr_refs:
+                flagged.add(i)
+                if i and questions[i-1].reference!=q.reference: flagged.add(i-1)
+        questions=[replace(q,review=True) if i in flagged else q for i,q in enumerate(questions)]
+    return questions,extraction_warnings+warnings
 
 def counts(questions): return (sum(not q.number.startswith('R') for q in questions),sum(q.number.startswith('R') for q in questions))
 
@@ -164,7 +196,7 @@ class QuestionnaireLibrary:
         return row[0],row[1],[Question(**q) for q in json.loads(row[2])],json.loads(row[3])
     def register(self,ref,name):
         name=name.strip()
-        if not name or len(name)>200: raise ValueError('Introduce un nombre de hasta 200 caracteres.')
+        if not name: raise ValueError('Introduce un nombre.')
         with self.storage.connection() as db:
             old=db.execute('SELECT name FROM question_library WHERE id=?',(ref,)).fetchone()
             if old: raise ValueError('Ya existe con el nombre '+old[0])
@@ -174,7 +206,7 @@ class QuestionnaireLibrary:
         return [(r,n,stamp,f,counts([Question(**q) for q in json.loads(raw)])) for r,n,stamp,f,raw in rows if matches(query,n,f)]
     def rename(self,ref,name):
         name=name.strip()
-        if not name or len(name)>200: raise ValueError('Nombre no válido.')
+        if not name: raise ValueError('Introduce un nombre.')
         with self.storage.connection() as db: db.execute('UPDATE question_library SET name=? WHERE id=?',(name,ref))
     def delete(self,ref):
         # Only remove library listing. Existing attempts retain immutable snapshot.

@@ -197,6 +197,9 @@ class MainWindow(QMainWindow):
             elif m.key=='training':
                 from .training_ui import TrainingPage
                 l=self.page('training'); self.training_page=TrainingPage(self); l.addWidget(self.training_page); l.addStretch()
+            elif m.key=='plan':
+                from .study_plan_ui import StudyPlanPage
+                l=self.page('plan'); self.plan_page=StudyPlanPage(self); l.addWidget(self.plan_page); l.addStretch()
             elif m.key=='automatic':
                 l=self.page('automatic'); self.automatic=ManualPage(self.storage,lambda:self.go('home'),mode='automatic'); l.addWidget(self.automatic)
             else: self.make_module(m)
@@ -224,6 +227,7 @@ class MainWindow(QMainWindow):
         if key=='history': self.refresh_history()
         if key=='progress': self.progress_page.refresh()
         if key=='errors': self.review_page.refresh()
+        if key=='plan': self.plan_page.refresh()
         if key=='training' and current is not self.pages.get(key): self.training_page.home()
         if key=='library': self.library_stack.setCurrentIndex(0)
         self.sync_nav(key); self.stack.setCurrentWidget(self.pages[key]); self.update_scroll_top_visibility()
@@ -313,11 +317,13 @@ class MainWindow(QMainWindow):
     def register_library_document(self,name,data,ref=None):
         from dataclasses import asdict
         from .answer_import import extract_key
-        from .template_ui import review_key,named_save
+        from .template_ui import review_key,named_save,confirm_crossed_key
         try:
-            imported=extract_key(data,name); options=review_key(self,imported,name)
+            imported=confirm_crossed_key(self,extract_key(data,name))
+            if imported is None: return
+            options=review_key(self,imported,name)
             if options is None: return
-            c=ExamConfig(name=Path(name).stem[:120] or 'Solución',questions=len(imported.ordinary),reserves=len(imported.reserves),options=options)
+            c=ExamConfig(name=Path(name).stem or 'Solución',questions=len(imported.ordinary),reserves=len(imported.reserves),options=options)
             payload={'config':asdict(c),'key':imported.key,'key_source':name,'document_ref':ref}
             return named_save(self,self.storage,payload,c.name,document=None if ref else (name,data))
         except Exception as e: QMessageBox.warning(self,'No se pudo importar '+name,str(e))
@@ -353,7 +359,7 @@ class MainWindow(QMainWindow):
         l.addStretch(); self.library_stack.updateGeometry()
 
     def rename_library_template(self,tid,name):
-        dlg=QInputDialog(self); dlg.setWindowTitle('Renombrar solución'); dlg.setLabelText('Nombre de la solución:'); dlg.setTextValue(name); dlg.setOkButtonText('Guardar'); dlg.setCancelButtonText('Cancelar')
+        dlg=QInputDialog(self); dlg.setWindowTitle('Renombrar solución'); dlg.setLabelText('Nombre de la solución:'); dlg.setOption(QInputDialog.InputDialogOption.UsePlainTextEditForTextInput); dlg.setTextValue(name); dlg.setOkButtonText('Guardar'); dlg.setCancelButtonText('Cancelar')
         if dlg.exec()!=QInputDialog.DialogCode.Accepted: return
         try:
             self.storage.rename_template(tid,dlg.textValue())

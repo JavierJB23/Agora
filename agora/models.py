@@ -34,7 +34,7 @@ class Model:
         for v,lo,hi in [(self.questions,1,500),(self.reserves,0,100),(self.options,2,5),(self.columns,1,4),(self.size,4,8),(self.margin,10,22)]:
             if type(v) is not int or not lo<=v<=hi: raise ValueError('Parámetros fuera de rango.')
         if self.shape not in ('circle','square','oval') or self.orientation not in ('portrait','landscape') or not re.fullmatch(r'#[0-9a-fA-F]{6}',self.color): raise ValueError('Diseño no válido.')
-        if any(not isinstance(v,str) or not v.strip() or len(v)>100 or any(ord(c)<32 for c in v) for v in (self.name,self.title)): raise ValueError('Introduce un nombre y título de hasta 100 caracteres.')
+        if any(not isinstance(v,str) or not v.strip() or any(ord(c)<32 for c in v) for v in (self.name,self.title)) or len(self.title)>100: raise ValueError('Introduce un nombre y un título de hoja válido (título de hasta 100 caracteres).')
     @property
     def letters(self): return 'ABCDE'[:self.options]
 
@@ -99,7 +99,13 @@ def identifier(m):
 
 def text_fit(c,text,x,y,limit,font='Helvetica-Bold',size=12):
     while size>6 and stringWidth(text,font,size)>limit: size-=.5
-    while text and stringWidth(text,font,size)>limit: text=text[:-1]
+    if stringWidth(text,font,size)>limit:
+        lo,hi=0,len(text)
+        while lo<hi:
+            mid=(lo+hi+1)//2
+            if stringWidth(text[:mid],font,size)<=limit: lo=mid
+            else: hi=mid-1
+        text=text[:lo]
     c.setFont(font,size); c.drawString(x,y,text)
 
 def pdf_bytes(m):

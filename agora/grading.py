@@ -17,8 +17,8 @@ class ExamConfig:
     floor_zero: bool = False
 
     def __post_init__(self):
-        if not isinstance(self.name, str) or not self.name.strip() or len(self.name)>120:
-            raise ValueError('Introduce un nombre de hasta 120 caracteres.')
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError('Introduce un nombre para el simulacro.')
         for value, low, high in ((self.questions,1,500),(self.reserves,0,100),(self.options,2,5)):
             if type(value) is not int or not low <= value <= high:
                 raise ValueError('Número de preguntas, reservas u opciones no válido.')

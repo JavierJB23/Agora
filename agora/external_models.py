@@ -347,7 +347,7 @@ class ExternalLibrary:
             return list(db.execute('SELECT name,data FROM files WHERE id=? AND kind=? ORDER BY position',(mid,kind)))
     def save(self,name,items,pages,questions,reserves,options):
         name=name.strip()
-        if not name or len(name)>100: raise ValueError('Introduce un nombre de hasta 100 caracteres.')
+        if not name: raise ValueError('Introduce un nombre.')
         meta=metadata(pages,questions,reserves,options); signature=hashlib.sha256(b''.join(hashlib.sha256(data).digest() for _,data in items)).hexdigest(); mid=uuid.uuid4().hex
         with closing(sqlite3.connect(self.path)) as db,db:
             existing=db.execute('SELECT name FROM external WHERE signature=?',(signature,)).fetchone()
@@ -360,7 +360,7 @@ class ExternalLibrary:
     def update(self,mid,name,items,pages,questions,reserves,options):
         """Replace geometry and sources atomically, preserving the model identity."""
         name=name.strip()
-        if not name or len(name)>100: raise ValueError('Introduce un nombre de hasta 100 caracteres.')
+        if not name: raise ValueError('Introduce un nombre.')
         meta=metadata(pages,questions,reserves,options)
         signature=hashlib.sha256(b''.join(hashlib.sha256(data).digest() for _,data in items)).hexdigest()
         refs=[]
@@ -377,7 +377,7 @@ class ExternalLibrary:
 
     def rename(self,mid,name):
         name=name.strip()
-        if not name or len(name)>100: raise ValueError('Introduce un nombre de hasta 100 caracteres.')
+        if not name: raise ValueError('Introduce un nombre.')
         with closing(sqlite3.connect(self.path)) as db,db: db.execute('UPDATE external SET name=? WHERE id=?',(name,mid))
     def delete(self,mid):
         with closing(sqlite3.connect(self.path)) as db,db:

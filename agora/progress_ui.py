@@ -276,7 +276,7 @@ class ReviewPage(QWidget):
         else: self.expanded.discard(tid)
     def rename_topic(self,t):
         from .topics import TopicLibrary
-        name,ok=QInputDialog.getText(self,'Renombrar tema','Nombre:',text=t['name'])
+        name,ok=QInputDialog.getMultiLineText(self,'Renombrar tema','Nombre:',text=t['name'])
         if ok:
             try: TopicLibrary(self.storage).edit(t['id'],name,t['number'],t['category']); self.refresh_list()
             except ValueError as e: QMessageBox.warning(self,'No se pudo renombrar',str(e))

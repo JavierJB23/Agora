@@ -178,7 +178,7 @@ class TrainingPage(QWidget):
         self.penalty=SafeComboBox(); self.penalty.setEditable(True)
         for s in ('0','1/4','1/3','1/2','1'): self.penalty.addItem(s)
         self.penalty.setCurrentText('1/3')
-        self.name=QLineEdit(); self.name.setMaxLength(120); self.name.setPlaceholderText('Nombre del simulacro (opcional)')
+        self.name=QLineEdit(); self.name.setMaxLength(2147483647); self.name.setPlaceholderText('Nombre del simulacro (opcional)')
         self.options.setFixedWidth(130); self.penalty.setFixedWidth(130)
         self.name.setMaximumWidth(650); self.topic.setMaximumWidth(650); self.topic_summary.setMaximumWidth(650)
         grid.setColumnStretch(1,1); grid.setColumnStretch(2,1); grid.setHorizontalSpacing(18); grid.setVerticalSpacing(10)
@@ -223,7 +223,7 @@ class TrainingPage(QWidget):
                 QMessageBox.warning(self,'No hay preguntas disponibles','No hay preguntas con los temas, opciones y resultados seleccionados. Cambia la selección.'); return
             if not self.count.valid_for_generation() or not self.reserve.valid_for_generation(): return
             self.count.interpretText(); self.reserve.interpretText()
-            c=ExamConfig(name=self.name.text().strip() or ('Entrenamiento · '+self.scope_name())[:120],questions=self.count.value(),reserves=self.reserve.value(),options=self.options.currentData(),penalty=self.penalty.currentText().strip())
+            c=ExamConfig(name=self.name.text().strip() or ('Entrenamiento · '+self.scope_name()),questions=self.count.value(),reserves=self.reserve.value(),options=self.options.currentData(),penalty=self.penalty.currentText().strip())
             p=generate(self.pool,c,self.selected_topics,self.statuses())
         except Exception as e: QMessageBox.warning(self,'No se pudo generar',str(e)); return
         self.open(None,p)

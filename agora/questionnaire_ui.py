@@ -83,7 +83,7 @@ def load_questions(storage,ref):
     except (ValueError,TypeError,KeyError): return {}
 
 def ask_register(parent,lib,ref,default):
-    name,ok=QInputDialog.getText(parent,'Guardar enunciados','Nombre del cuestionario:',text=default)
+    name,ok=QInputDialog.getMultiLineText(parent,'Guardar enunciados','Nombre del cuestionario:',text=default)
     if not ok:return False
     try:lib.register(ref,name);return True
     except Exception as e: QMessageBox.warning(parent,'No se pudo guardar',str(e));return False
@@ -113,7 +113,7 @@ class QuestionnairesPage(QWidget):
     def download(self,ref):
         name,data,*_=self.lib.load(ref); export_document(self,name,data)
     def rename(self,ref,name):
-        value,ok=QInputDialog.getText(self,'Renombrar enunciados','Nombre:',text=name)
+        value,ok=QInputDialog.getMultiLineText(self,'Renombrar enunciados','Nombre:',text=name)
         if ok:
             try:self.lib.rename(ref,value);self.refresh()
             except Exception as e:QMessageBox.warning(self,'No se pudo renombrar',str(e))

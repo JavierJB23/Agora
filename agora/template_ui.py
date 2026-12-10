@@ -8,6 +8,21 @@ from .controls import SafeSpinBox
 from .grading import ExamConfig,evaluate
 
 
+def confirm_crossed_key(parent, imported):
+    if not imported.crossed: return imported
+    from .answer_import import resolve_crossed
+    box=QMessageBox(parent); box.setWindowTitle('Revisar soluciones tachadas')
+    box.setText('Se han detectado posibles tachaduras en los números y las letras de estas preguntas: '+', '.join(map(str,imported.crossed)))
+    box.setInformativeText('Comprueba el documento original. Si las tachaduras indican anulaciones oficiales, márcalas como anuladas. Si no, conserva las letras impresas.')
+    annul=box.addButton('Marcar como anuladas',QMessageBox.ButtonRole.AcceptRole)
+    keep=box.addButton('Conservar letras',QMessageBox.ButtonRole.ActionRole)
+    cancel=box.addButton('Cancelar',QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(cancel); box.setEscapeButton(cancel); box.exec()
+    if box.clickedButton() is annul: return resolve_crossed(imported,True)
+    if box.clickedButton() is keep: return resolve_crossed(imported,False)
+    return None
+
+
 def review_key(parent, imported, name, default_options=3):
     dlg=QDialog(parent); dlg.setWindowTitle('Revisar soluciones'); dlg.resize(640,610); lay=QVBoxLayout(dlg)
     lay.addWidget(label(name,'heading',True)); lay.addWidget(label(f'{len(imported.ordinary)} preguntas · {len(imported.reserves)} reservas','tileTitle'))
@@ -41,7 +56,6 @@ def named_save(parent,storage,payload,suggested,document=None):
     name=ask_template_name(parent,suggested)
     if name is None: return None
     if not name: return None
-    if len(name)>120: raise ValueError('Usa como máximo 120 caracteres.')
     existing=[r for r in storage.templates() if r[1].casefold()==name.casefold() and r[0]!=replace_id]
     if existing:
         QMessageBox.warning(parent,'Nombre ya utilizado','Elige un nombre diferente para distinguir las soluciones.'); return None
@@ -52,7 +66,7 @@ def named_save(parent,storage,payload,suggested,document=None):
 
 
 def ask_template_name(parent,suggested):
-    dlg=QInputDialog(parent); dlg.setWindowTitle('Guardar solución'); dlg.setLabelText('Nombre de la solución:'); dlg.setTextValue(suggested[:120]); dlg.setOkButtonText('Guardar'); dlg.setCancelButtonText('Cancelar')
+    dlg=QInputDialog(parent); dlg.setWindowTitle('Guardar solución'); dlg.setLabelText('Nombre de la solución:'); dlg.setOption(QInputDialog.InputDialogOption.UsePlainTextEditForTextInput); dlg.setTextValue(suggested); dlg.setOkButtonText('Guardar'); dlg.setCancelButtonText('Cancelar')
     return dlg.textValue().strip() if dlg.exec()==QDialog.DialogCode.Accepted else None
 
 

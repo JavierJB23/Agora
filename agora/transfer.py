@@ -59,6 +59,7 @@ class UploadSession:
             def batch(self):
                 try:
                     size=int(self.headers.get('Content-Length','0')); files=json.loads(unquote(self.headers.get('X-Files','')))
+                    if isinstance(files,list) and len(files)>owner.max_files: self.reply(413,f'Máximo {owner.max_files} archivos por envío.'); return
                     if not isinstance(files,list) or not 1<=len(files)<=owner.max_files or not 0<size<=MAX_BYTES: raise ValueError()
                     clean=[]
                     for name,n in files:

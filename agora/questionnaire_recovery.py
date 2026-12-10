@@ -29,7 +29,12 @@ def recover_combined_questionnaires(storage):
             if ext=='.pdf':
                 reader=PdfReader(BytesIO(data))
                 if reader.is_encrypted or len(reader.pages)>300: raise ValueError('PDF protegido o demasiado extenso.')
-                pages=[p.extract_text(extraction_mode='layout') or '' for p in reader.pages]
+                from .pdf_pages import layout_text, textless_page_image
+                pages=[layout_text(p) for p in reader.pages]
+                # Keep the no-OCR recovery guarantee; skip only visually empty pages.
+                if any(not t.strip() and textless_page_image(data,i) is not None for i,t in enumerate(pages)):
+                    raise ValueError('El original tiene páginas sin texto que requieren revisión.')
+                pages=[t for t in pages if t.strip()]
             elif ext=='.docx': pages=read_docx(data)
             else: raise ValueError('El original no contiene enunciados de texto.')
             if not pages or not all(p.strip() for p in pages): raise ValueError('El original no tiene texto completo.')

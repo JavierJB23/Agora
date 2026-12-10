@@ -208,7 +208,7 @@ class ManualPage(QWidget):
 
     def show_config(self):
         p=panel(self.body); p.addWidget(label('Datos del examen','tileTitle'))
-        p.addWidget(label('Nombre del simulacro')); self.name=QLineEdit(self.config.name); self.name.setMaxLength(120); p.addWidget(self.name)
+        p.addWidget(label('Nombre del simulacro')); self.name=QLineEdit(); self.name.setMaxLength(2147483647); self.name.setText(self.config.name); p.addWidget(self.name)
         grid=QGridLayout(); grid.setHorizontalSpacing(18); grid.setVerticalSpacing(7)
         self.penalty=SafeComboBox(); self.penalty.setEditable(True)
         self.penalty.addItems(['0','1/4','1/3','1/2','1']); self.penalty.setCurrentText(self.config.penalty)
@@ -428,7 +428,9 @@ class ManualPage(QWidget):
             QMessageBox.warning(self,'No se pudo leer el solucionario',str(e)); return
         self.review_import(imported,name,data)
     def review_import(self,imported,name,data=None):
-        from .template_ui import review_key
+        from .template_ui import review_key,confirm_crossed_key
+        imported=confirm_crossed_key(self,imported)
+        if imported is None: return
         expected=self.expected_counts or (self.config.questions,self.config.reserves)
         if expected[1] and not imported.reserves and len(imported.ordinary)==sum(expected):
             if confirm(self,'Numeración de reservas',f'El documento tiene {sum(expected)} soluciones consecutivas. ¿Separar las últimas {expected[1]} como reservas?'):

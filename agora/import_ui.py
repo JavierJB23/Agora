@@ -5,7 +5,7 @@ import queue
 from PySide6.QtCore import Qt,QTimer,QByteArray,QSize
 from PySide6.QtGui import QPixmap,QImage,QIcon,QPainter
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QFileDialog,QToolButton,QWidget,QStackedWidget)
+from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QFileDialog,QToolButton,QWidget,QStackedWidget,QMessageBox)
 from .controls import SafeComboBox, CenteredTile
 from .answer_import import MAX_BYTES
 from .transfer import UploadSession,local_addresses
@@ -62,8 +62,11 @@ class ImportDialog(QDialog):
             if path: self.load(path)
     def load(self,path): self.load_many([path])
     def load_many(self,paths):
+        if len(paths)>self.max_files:
+            message=f'Has seleccionado {len(paths)} archivos. Puedes importar como máximo {self.max_files} por tanda. No se ha importado ninguno; selecciona una tanda más pequeña.'
+            self.error(message); QMessageBox.warning(self,'Límite de archivos',message); return
         try:
-            if not 1<=len(paths)<=self.max_files: raise ValueError(f'Selecciona como máximo {self.max_files} archivos.')
+            if not paths: return
             files=[Path(x) for x in paths]
             if any(p.suffix.lower() not in self.extensions for p in files): raise ValueError('Formato no admitido.')
             if any(p.stat().st_size<=0 for p in files) or sum(p.stat().st_size for p in files)>MAX_BYTES: raise ValueError('Archivos vacíos o superiores a 100 MB en total.')
@@ -76,7 +79,7 @@ class ImportDialog(QDialog):
         except Exception as e: self.error(str(e))
     def dragEnterEvent(self,e):
         urls=e.mimeData().urls()
-        if self.stack.currentWidget() is self.source and 1<=len(urls)<=self.max_files and all(u.isLocalFile() for u in urls): e.acceptProposedAction()
+        if self.stack.currentWidget() is self.source and bool(urls) and all(u.isLocalFile() for u in urls): e.acceptProposedAction()
     def dropEvent(self,e):
         urls=e.mimeData().urls()
         if self.stack.currentWidget() is self.source and urls and all(u.isLocalFile() for u in urls): e.acceptProposedAction(); self.load_many([u.toLocalFile() for u in urls])
