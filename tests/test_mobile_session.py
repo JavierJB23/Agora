@@ -30,7 +30,7 @@ class MobileSessionTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as e: self.send('old',[('a.pdf',b'a')])
         self.assertEqual(e.exception.code,409)
         self.s.set_route(('new','Soluciones',('.pdf',),1))
-        for token,files,code in [('old',[('a.pdf',b'a')],409),('new',[('a.jpg',b'a')],400),('new',[('a.pdf',b'a'),('b.pdf',b'b')],400)]:
+        for token,files,code in [('old',[('a.pdf',b'a')],409),('new',[('a.jpg',b'a')],400),('new',[('a.pdf',b'a'),('b.pdf',b'b')],413)]:
             with self.assertRaises(HTTPError) as e: self.send(token,files)
             self.assertEqual(e.exception.code,code)
         self.assertTrue(self.s.items.empty())
