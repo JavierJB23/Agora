@@ -1,3 +1,23 @@
+# Ágora v0.10.1 — BLOCK 09 RC2 (pendiente de validación)
+
+Revisión acumulativa desde 08D FIX04: incluye íntegramente RC1 (nombres largos, consulta del documento original, aviso de máximo 20 archivos y Plan de estudio).
+- Enunciados: se ignoran páginas realmente vacías, incluso sin /Contents, y portadas identificadas sin preguntas. Se mantienen las referencias a las páginas físicas y las preguntas partidas entre páginas. Las páginas escaneadas se intentan recuperar por OCR local, con aviso de revisión; el texto dudoso no equivale a una página vacía.
+- Soluciones: cabeceras como «Simulacro 20, respuestas correctas», tablas oficiales con cabeceras institucionales, minúsculas, varias columnas y varias páginas. Se conservan las reservas con numeración independiente, las anulaciones explícitas y la comprobación de huecos y duplicados. Las tachaduras gráficas detectadas requieren confirmación del usuario. No se inventan soluciones ni se mezclan modelos.
+- Validación: 182 pruebas dirigidas, 163 superadas, 19 omitidas por falta de Qt, 0 fallos. 15 nuevas pruebas de importación. Verificación adicional con 7 solucionarios reales: 754 entradas (incluidas 9 reservas y 8 anulaciones explícitas; 10 tachaduras pendientes de decisión), dos archivos idénticos entre sí. Examen real de 107 preguntas conservado al insertar una portada y páginas en blanco. La compilación Windows y las pruebas gráficas quedan pendientes. Sin dependencias nuevas.
+
+---
+
+# Ágora v0.10.0 — BLOCK 09 RC1 (pendiente de validación)
+
+Base: 08D FIX04 probado inicialmente, quedan comprobaciones de usuario.
+- Nombres de temas y documentos sin topes artificiales de 100/120/200 caracteres; los nombres de archivos físicos y el título impreso del modelo conservan sus límites propios.
+- Mis temas: Consultar documento abre una copia idéntica en la aplicación asociada de Windows; la copia temporal no modifica el original almacenado ni sus fragmentos. Se retira Consultar texto de la interfaz.
+- Importación múltiple: máximo 20 por tanda en bibliotecas, aviso explícito en PC (incluido arrastre) y QR; rechazo íntegro de lotes excesivos, sin alterar los límites menores de otros importadores ni el máximo de 100 MB.
+- Plan de estudio inicial: seleccionar tema, fecha, duración y actividad Estudiar/Repasar; agenda Hoy y atrasadas, Próximas y Completadas; marcar completado, reprogramar y eliminar actividad. Repasos opcionales a 1/3/7/14/30 días desde completar estudio. Persistencia local en tabla aditiva, sin cambios de esquema de datos existentes. Sin notificaciones del sistema ni planificación automática por examen todavía.
+- Validación: 113 pruebas dirigidas, 106 superadas, 7 omitidas por falta de Qt; inferencia real y EXE Windows pendientes de GitHub.
+
+---
+
 # Estado actual — v0.9.4 BLOCK 08D FIX04
 
 - FIX03A compilado y probado. FIX04: recuentos en selector, configuración compacta, tema destacado en el visor, botones de perspectiva en Mi progreso y fechas locales legibles. Pendiente validar Windows. Sin cambios en QR, MiniLM, puntuación o persistencia.
