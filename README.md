@@ -1,3 +1,14 @@
+# Ágora v0.10.3 — BLOCK 09 RC4 (pendiente de validación)
+
+## BLOCK 09 RC4 — lectura por estructura y tipografía
+- Base RC3. Reproduce el rechazo de la cabecera «Respuestas simulacro 23» y lo corrige mediante variantes de encabezados y detección estructural de tablas dominantes aun con títulos desconocidos. Conserva las comprobaciones de numeración, modelos, reservas, filas incompletas y duplicados.
+- Solucionarios PDF con alternativas en negrita: después de identificar enunciados y alternativas, contrasta los glifos y su peso tipográfico con el texto completo de cada alternativa. Ignora los comentarios y negritas parciales; rechaza marcas ambiguas y conserva la confirmación del usuario. No deduce la solución a partir de conocimientos ni del temario. El modo negrita se limita a PDF con texto y fuentes legibles; no interpreta negritas de imágenes ni color/subrayado como soluciones.
+- Lector de soluciones compartido por biblioteca, correctores manual y automático y recepción QR. El lector de enunciados y la recuperación explícita de documentos combinados también reconocen los encabezados nuevos; la recuperación exige coincidencia con el solucionario ya guardado. No se altera el OMR ni se convierten soluciones en respuestas del usuario.
+- Comprobación local con los dos PDF S23: 120 ordinarias y 9 reservas en cada uno, 129/129 letras coincidentes de forma independiente, 129 enunciados sin avisos. Siete solucionarios anteriores: 754 entradas y tachaduras idénticas a RC3; examen de 107 preguntas idéntico. Los PDF privados no se incluyen en el ZIP; se añaden 10 pruebas sintéticas RC4.
+- Validación dirigida final: 64 pruebas, 61 correctas, 3 omitidas por falta de PySide6. Batería general previa al último refuerzo de modelos: 386 pruebas, 322 correctas, 64 omitidas por falta de PySide6, sin fallos; el último refuerzo está incluido en la batería dirigida final. Almacenamiento y corrección S23 verificados en base temporal, con originales byte por byte intactos. Sin dependencias nuevas. Compilación Windows y diálogos Qt pendientes.
+
+---
+
 # Ágora v0.10.2 — BLOCK 09 RC3 (pendiente de validación)
 
 ## BLOCK 09 RC3 — compatibilidad de importación
