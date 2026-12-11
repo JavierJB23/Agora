@@ -15,6 +15,7 @@ def normalize_key_text(text):
 
 PAIR=re.compile(r'(?<![\w])(?:(R(?:ESERVA)?)[ \t]*-?[ \t]*)?(\d{1,3})[ \t]*[.):|\-–—]{0,2}[ \t]*\(?(ANULAD[AO]|[A-EX])[.)]?(?=$|[\s,;|])',re.I)
 TITLE=re.compile(r'^\s*(?:(?:simulacro|s)\s*\d+\s*[,.:–-]?\s*)?(?:respuestas\s+correctas|soluciones(?:\s+correctas)?|solucionario|plantilla\s+de\s+(?:respuestas|soluciones)(?:\s+correctas)?)\b',re.I)
+KEY_HEADING=re.compile(r"^\s*(?:(?:simulacro|examen|test|s)\s*\d+\s*[,.:–—-]?\s*)?(?:respuestas(?:\s+correctas)?|soluciones(?:\s+correctas)?|solucionario)(?:\s*[,.:–—-]?\s*(?:(?:del?|al)\s+)?(?:simulacro|examen|test|s)\s*\d+)?\s*[:.]?\s*$",re.I)
 SIMPLE_TITLE=re.compile(r'^\s*(?:respuestas|(?:simulacro|s)\s*\d+|(?:pregunta|n[úu]mero|n[.º°o]+)\s+(?:respuesta|soluci[oó]n))\s*[:.]?\s*$',re.I)
 RES=re.compile(r'\b(?:preguntas?\s+(?:de\s+)?reserva|reservas?|respuestas\s+de\s+reserva)(?=\s*:|\s*$)\s*:?',re.I)
 
@@ -23,6 +24,7 @@ class ImportedKey:
     ordinary: tuple
     reserves: tuple
     crossed: tuple = ()  # printed numbers with both fields crossed out; require confirmation
+    method: str = "listado"  # explicit typographic marking is disclosed in review
     @property
     def key(self): return list(self.ordinary+self.reserves)
     @property
@@ -31,7 +33,9 @@ class ImportedKey:
 def parse_pages(pages):
     pages=[normalize_key_text(p) for p in pages]
     lines=[line for page in pages for line in page.splitlines()]
-    headings=[i for i,line in enumerate(lines) if TITLE.match(line)]
+    headings=[i for i,line in enumerate(lines) if TITLE.match(line) or (
+        KEY_HEADING.fullmatch(line) and any(PAIR.search(l) and not PAIR.sub('',l).strip(' \t,;|') for l in lines[i+1:i+12])
+    )]
     # A questionnaire may precede its explicit answer section. Never discard
     # already complete answer rows when the header is repeated on later pages.
     if headings:
@@ -43,7 +47,7 @@ def parse_pages(pages):
     ordinary={}; reserves={}; reserve_x=None; global_reserve=False
     for idx,raw in enumerate(lines):
         if not raw.strip(): continue
-        if TITLE.match(raw) or SIMPLE_TITLE.fullmatch(raw): continue
+        if TITLE.match(raw) or SIMPLE_TITLE.fullmatch(raw) or KEY_HEADING.fullmatch(raw): continue
         heading=RES.search(raw)
         if heading:
             before=raw[:heading.start()]; after=raw[heading.end():]
@@ -89,13 +93,13 @@ def parse_document_pages(pages):
     models=set()
     for page in normalized:
         for line in page.splitlines():
-            if OFFICIAL_TITLE.search(line) or re.match(r'^\s*modelo\b',line,re.I):
+            if OFFICIAL_TITLE.search(line) or re.match(r'^\s*modelo\b',line,re.I) or re.fullmatch(r'\s*(?:respuestas|soluciones|clave|plantilla|examen|simulacro)\b.{0,80}\bmodelo\s+[A-E]\s*[:.]?\s*',line,re.I):
                 models.update(m.upper() for m in re.findall(r'\bmodelo\s+([A-E])\b',line,re.I))
     if len(models)>1: raise ValueError('Hay varios modelos de examen en el documento. Importa cada solucionario por separado.')
     try:
         return parse_pages(normalized)
     except ValueError as original:
-        if not any(OFFICIAL_TITLE.search(p) or any(SIMPLE_TITLE.fullmatch(l) for l in p.splitlines()) for p in normalized): raise original
+        known_heading=any(OFFICIAL_TITLE.search(p) or any(SIMPLE_TITLE.fullmatch(l) or KEY_HEADING.fullmatch(l) for l in p.splitlines()) for p in normalized)
         # Some text layers place each table cell on its own line. Join only an
         # isolated number and an adjacent isolated letter, within the same page.
         # Never infer a missing number/letter or pair across page boundaries.
@@ -111,6 +115,14 @@ def parse_document_pages(pages):
                 out.append(line); i+=1
             return '\n'.join(out)
         normalized=[join_cells(p) for p in normalized]
+        if not known_heading:
+            # The title is optional if the actual table dominates the document.
+            # Still require every row to be well-formed and every number to be
+            # present exactly once. Never treat a short list embedded in prose
+            # as a solution just because it has a few number/letter pairs.
+            content=[l for p in normalized for l in p.splitlines() if l.strip()]
+            pure=[l for l in content if PAIR.search(l) and not PAIR.sub('',l).strip(' \t,;|')]
+            if sum(len(list(PAIR.finditer(l))) for l in pure)<5 or len(pure)<.60*len(content): raise original
         rows=[]
         for page_number,page in enumerate(normalized,1):
             lines=page.splitlines()
@@ -125,7 +137,7 @@ def parse_document_pages(pages):
                 if i in pure or RES.search(line): rows.append(line); continue
                 if first<=i<=last:
                     # No silent loss of malformed answers inside the table.
-                    if (OFFICIAL_TITLE.search(line) or SIMPLE_TITLE.fullmatch(line)) and not ROW_START.match(line): continue
+                    if (OFFICIAL_TITLE.search(line) or SIMPLE_TITLE.fullmatch(line) or KEY_HEADING.fullmatch(line)) and not ROW_START.match(line): continue
                     raise original
                 # A detached bare number at the end could be a truncated
                 # answer, not a footer. Only tolerate the actual page number.
@@ -175,7 +187,7 @@ def crossed_pdf_numbers(data, key):
 
 def resolve_crossed(key, annul):
     ordinary=tuple('X' if annul and n in key.crossed else v for n,v in enumerate(key.ordinary,1))
-    return ImportedKey(ordinary,key.reserves)
+    return ImportedKey(ordinary,key.reserves,method=key.method)
 
 
 def read_docx(data):
@@ -367,11 +379,29 @@ def _extract_key(data, filename):
         from .omr import decode
         pages=[ocr_text(im) for im in decode(filename,data)]
     else: raise ValueError('Usa PDF, Word .docx o una imagen JPG/PNG.')
-    key=parse_document_pages(pages)
-    if ext=='.pdf':
-        try: crossed=crossed_pdf_numbers(data,key)
-        except (ValueError,RuntimeError,OSError): crossed=()
-        if crossed: key=ImportedKey(key.ordinary,key.reserves,crossed)
+    if ext=='.pdf': return parse_pdf_key(pages,data,filename)
+    return parse_document_pages(pages)
+
+
+def parse_pdf_key(pages,data,filename):
+    """Shared list/marked-option dispatch for interactive imports and recovery."""
+    try:
+        key=parse_document_pages(pages)
+    except ValueError as original:
+        # Never reinterpret a conflicting model or damaged explicit table as a
+        # marked questionnaire. Only try the typography path on a questionnaire.
+        if str(original).startswith('Hay varios modelos') or any(
+            PAIR.search(l) and not PAIR.sub('',l).strip(' \t,;|')
+            for page in pages for l in normalize_key_text(page).splitlines()
+        ): raise
+        from .marked_key import extract_marked_pdf
+        try: return extract_marked_pdf(data,filename)
+        except ValueError as marked:
+            if str(marked).startswith('No se han encontrado enunciados'): raise original
+            raise ValueError(f'{original}\n\nLectura de alternativas marcadas: {marked}') from marked
+    try: crossed=crossed_pdf_numbers(data,key)
+    except (ValueError,RuntimeError,OSError): crossed=()
+    if crossed: key=ImportedKey(key.ordinary,key.reserves,crossed)
     return key
 
 

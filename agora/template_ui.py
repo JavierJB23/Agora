@@ -26,6 +26,8 @@ def confirm_crossed_key(parent, imported):
 def review_key(parent, imported, name, default_options=3):
     dlg=QDialog(parent); dlg.setWindowTitle('Revisar soluciones'); dlg.resize(640,610); lay=QVBoxLayout(dlg)
     lay.addWidget(label(name,'heading',True)); lay.addWidget(label(f'{len(imported.ordinary)} preguntas · {len(imported.reserves)} reservas','tileTitle'))
+    if imported.method=="negrita":
+        lay.addWidget(label("Soluciones detectadas por negrita en las alternativas del documento. Comprueba que corresponden al solucionario antes de confirmar.","muted",True))
     options=SafeSpinBox(); options.setRange(imported.options,5); options.setValue(max(default_options,imported.options)); row=QHBoxLayout(); row.addWidget(label('Opciones por pregunta')); row.addWidget(options); lay.addLayout(row)
     table=QTableWidget(len(imported.key),2); table.setHorizontalHeaderLabels(['Pregunta','Solución']); table.verticalHeader().hide(); table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
     for i,v in enumerate(imported.key):

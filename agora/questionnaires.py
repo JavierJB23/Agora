@@ -6,7 +6,7 @@ import re, json, unicodedata, hashlib
 from .topics import extract_topic
 EXTENSIONS=('.pdf','.docx')
 from .progress import matches
-from .answer_import import MAX_BYTES, PAIR, normalize_key_text, OFFICIAL_TITLE
+from .answer_import import MAX_BYTES, PAIR, normalize_key_text, OFFICIAL_TITLE, KEY_HEADING
 
 @dataclass(frozen=True)
 class Question:
@@ -65,7 +65,7 @@ def parse_fragments(fragments):
     for idx,(ref,line) in enumerate(lines):
         s=clean(line); indent=len(line)-len(line.lstrip()); page_change=ref!=last_ref; last_ref=ref
         if not s: blank=True; continue
-        if KEY.fullmatch(s) or (OFFICIAL_TITLE.search(s) and not Q.match(s) and not OPT.match(s) and any(
+        if KEY.fullmatch(s) or ((OFFICIAL_TITLE.search(s) or KEY_HEADING.fullmatch(s)) and not Q.match(s) and not OPT.match(s) and any(
             PAIR.search(clean(future)) and not PAIR.sub('',clean(future)).strip(' \t,;|')
             for _,future in lines[idx+1:idx+12]
         )): finish(); break

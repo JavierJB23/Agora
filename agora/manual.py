@@ -435,7 +435,7 @@ class ManualPage(QWidget):
         if expected[1] and not imported.reserves and len(imported.ordinary)==sum(expected):
             if confirm(self,'Numeración de reservas',f'El documento tiene {sum(expected)} soluciones consecutivas. ¿Separar las últimas {expected[1]} como reservas?'):
                 from .answer_import import ImportedKey
-                imported=ImportedKey(imported.ordinary[:expected[0]],imported.ordinary[expected[0]:])
+                imported=ImportedKey(imported.ordinary[:expected[0]],imported.ordinary[expected[0]:],method=imported.method)
         options=review_key(self,imported,name,self.config.options)
         if options is None: return
         c=replace(self.config,questions=len(imported.ordinary),reserves=len(imported.reserves),options=options)

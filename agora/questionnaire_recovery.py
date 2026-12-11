@@ -16,7 +16,7 @@ def recover_combined_questionnaires(storage):
     No OCR is invoked. The original attempt timestamp and grading remain unchanged.
     """
     from .questionnaires import extract_questions
-    from .answer_import import parse_pages,read_docx
+    from .answer_import import parse_document_pages,parse_pdf_key,read_docx
     from .grading import ExamConfig
     from pypdf import PdfReader
     library=QuestionnaireLibrary(storage); recovered=[]; skipped=[]
@@ -38,7 +38,7 @@ def recover_combined_questionnaires(storage):
             elif ext=='.docx': pages=read_docx(data)
             else: raise ValueError('El original no contiene enunciados de texto.')
             if not pages or not all(p.strip() for p in pages): raise ValueError('El original no tiene texto completo.')
-            official=parse_pages(pages); c=ExamConfig(**payload['config'])
+            official=parse_pdf_key(pages,data,name) if ext=='.pdf' else parse_document_pages(pages); c=ExamConfig(**payload['config'])
             if len(official.ordinary)!=c.questions or len(official.reserves)!=c.reserves or official.key!=payload['key']:
                 raise ValueError('El solucionario original no coincide exactamente con la solución guardada.')
             qs,warnings=extract_questions(name,data)
