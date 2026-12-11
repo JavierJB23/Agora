@@ -1,4 +1,12 @@
-# Ágora v0.10.1 — BLOCK 09 RC2 (pendiente de validación)
+# Ágora v0.10.2 — BLOCK 09 RC3 (pendiente de validación)
+
+## BLOCK 09 RC3 — compatibilidad de importación
+- Conserva RC2 completo. Amplía encabezados, separadores, celdas de número y letra en líneas consecutivas, reservas sin dos puntos y cabeceras centradas.
+- Rechaza huecos, duplicados, filas incompletas y modelos distintos; no inventa respuestas.
+- Admite enumeraciones de enunciados con guiones y signos habituales. Recuperación del texto nativo cuando falla la extracción de disposición PDF.
+- El error muestra lector, versión y archivo.
+- Pruebas dirigidas: 122 ejecutadas, 117 superadas, 5 omitidas por falta de Qt. 12 pruebas RC3 superadas. Comparación local de los siete solucionarios y un examen aportados con RC2: entradas y enunciados idénticos. No se conoce aún el PDF exacto del nuevo fallo del usuario. Windows pendiente.
+
 
 Revisión acumulativa desde 08D FIX04: incluye íntegramente RC1 (nombres largos, consulta del documento original, aviso de máximo 20 archivos y Plan de estudio).
 - Enunciados: se ignoran páginas realmente vacías, incluso sin /Contents, y portadas identificadas sin preguntas. Se mantienen las referencias a las páginas físicas y las preguntas partidas entre páginas. Las páginas escaneadas se intentan recuperar por OCR local, con aviso de revisión; el texto dudoso no equivale a una página vacía.
