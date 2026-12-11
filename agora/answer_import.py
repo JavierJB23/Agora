@@ -8,9 +8,15 @@ from xml.etree import ElementTree as ET
 MAX_BYTES=100*1024*1024
 IMAGE_EXTENSIONS=('.jpg','.jpeg','.png')
 KEY_EXTENSIONS=('.pdf','.docx',*IMAGE_EXTENSIONS)
-PAIR=re.compile(r'(?<![\w])(?:(R(?:ESERVA)?)[ \t]*-?[ \t]*)?(\d{1,3})[ \t]*[.):\-]?[ \t]*(ANULAD[AO]|[A-EX])(?=$|[\s,;|])',re.I)
-TITLE=re.compile(r'^\s*(?:simulacro\s+\d+\s*[,.:–-]\s*)?(?:respuestas\s+correctas|soluciones(?:\s+correctas)?|solucionario|plantilla\s+de\s+(?:respuestas|soluciones)(?:\s+correctas)?)\b',re.I)
-RES=re.compile(r'(?:preguntas\s+de\s+reserva|preguntas\s+reserva|reservas?|respuestas\s+de\s+reserva)\s*:',re.I)
+# PDF text layers may contain invisible formatting marks or alternate dashes.
+_INVISIBLE = str.maketrans('', '', '\u00ad\u200b\u200c\u200d\u200e\u200f\u2060\ufeff')
+def normalize_key_text(text):
+    return unicodedata.normalize('NFKC',text).translate(_INVISIBLE).replace('\xa0',' ')
+
+PAIR=re.compile(r'(?<![\w])(?:(R(?:ESERVA)?)[ \t]*-?[ \t]*)?(\d{1,3})[ \t]*[.):|\-–—]{0,2}[ \t]*\(?(ANULAD[AO]|[A-EX])[.)]?(?=$|[\s,;|])',re.I)
+TITLE=re.compile(r'^\s*(?:(?:simulacro|s)\s*\d+\s*[,.:–-]?\s*)?(?:respuestas\s+correctas|soluciones(?:\s+correctas)?|solucionario|plantilla\s+de\s+(?:respuestas|soluciones)(?:\s+correctas)?)\b',re.I)
+SIMPLE_TITLE=re.compile(r'^\s*(?:respuestas|(?:simulacro|s)\s*\d+|(?:pregunta|n[úu]mero|n[.º°o]+)\s+(?:respuesta|soluci[oó]n))\s*[:.]?\s*$',re.I)
+RES=re.compile(r'\b(?:preguntas?\s+(?:de\s+)?reserva|reservas?|respuestas\s+de\s+reserva)(?=\s*:|\s*$)\s*:?',re.I)
 
 @dataclass(frozen=True)
 class ImportedKey:
@@ -23,7 +29,7 @@ class ImportedKey:
     def options(self): return max(2,max((ord(v)-64 for v in self.key if v!='X'),default=2))
 
 def parse_pages(pages):
-    pages=[unicodedata.normalize('NFKC',p).replace('\u200b','').replace('\ufeff','').replace('\xa0',' ') for p in pages]
+    pages=[normalize_key_text(p) for p in pages]
     lines=[line for page in pages for line in page.splitlines()]
     headings=[i for i,line in enumerate(lines) if TITLE.match(line)]
     # A questionnaire may precede its explicit answer section. Never discard
@@ -35,15 +41,19 @@ def parse_pages(pages):
             raise ValueError('Hay varias cabeceras de soluciones; comprueba el documento completo.')
         lines=lines[headings[-1]+1:]
     ordinary={}; reserves={}; reserve_x=None; global_reserve=False
-    for raw in lines:
+    for idx,raw in enumerate(lines):
         if not raw.strip(): continue
-        if TITLE.match(raw): continue
+        if TITLE.match(raw) or SIMPLE_TITLE.fullmatch(raw): continue
         heading=RES.search(raw)
         if heading:
             before=raw[:heading.start()]; after=raw[heading.end():]
             # A heading in a later column applies only to that column.
             if before.strip(): reserve_x=max(0,heading.start()-5)
-            elif heading.start()>20: reserve_x=max(0,heading.start()-5)
+            elif heading.start()>20 and any(
+                any(m.start()<heading.start()-5 for m in PAIR.finditer(line)) and
+                any(m.start()>=heading.start()-5 for m in PAIR.finditer(line))
+                for line in lines[idx+1:idx+12]
+            ): reserve_x=max(0,heading.start()-5)
             else: global_reserve=True; reserve_x=None
             raw=before+' '*(heading.end()-heading.start())+after
         matches=list(PAIR.finditer(raw))
@@ -75,24 +85,39 @@ NUMERIC_HEADER=re.compile(r'^\s*(?:\d{1,3}\s*(?:[.ºª]\s*)?(?:ejercicio|prueba|
 
 def parse_document_pages(pages):
     """Strict legacy parser plus a conservative layout-table fallback."""
+    normalized=[normalize_key_text(p) for p in pages]
+    models=set()
+    for page in normalized:
+        for line in page.splitlines():
+            if OFFICIAL_TITLE.search(line) or re.match(r'^\s*modelo\b',line,re.I):
+                models.update(m.upper() for m in re.findall(r'\bmodelo\s+([A-E])\b',line,re.I))
+    if len(models)>1: raise ValueError('Hay varios modelos de examen en el documento. Importa cada solucionario por separado.')
     try:
-        return parse_pages(pages)
+        return parse_pages(normalized)
     except ValueError as original:
-        normalized=[unicodedata.normalize('NFKC',p).replace('\u200b','').replace('\ufeff','').replace('\xa0',' ') for p in pages]
-        if not any(OFFICIAL_TITLE.search(p) for p in normalized): raise original
+        if not any(OFFICIAL_TITLE.search(p) or any(SIMPLE_TITLE.fullmatch(l) for l in p.splitlines()) for p in normalized): raise original
+        # Some text layers place each table cell on its own line. Join only an
+        # isolated number and an adjacent isolated letter, within the same page.
+        # Never infer a missing number/letter or pair across page boundaries.
+        def join_cells(page):
+            lines=page.splitlines(); out=[]; i=0
+            while i<len(lines):
+                line=lines[i]
+                if re.fullmatch(r'\s*(?:R\s*-?\s*)?\d{1,3}\s*[.):\-–—]{0,2}\s*',line,re.I):
+                    j=i+1
+                    while j<len(lines) and not lines[j].strip(): j+=1
+                    if j<len(lines) and re.fullmatch(r'\s*(?:[A-EX]|ANULAD[AO])\s*',lines[j],re.I):
+                        out.append(line.rstrip()+' '+lines[j].strip()); i=j+1; continue
+                out.append(line); i+=1
+            return '\n'.join(out)
+        normalized=[join_cells(p) for p in normalized]
         rows=[]
-        models=set()
-        for page in normalized:
-            for line in page.splitlines():
-                if OFFICIAL_TITLE.search(line) or re.match(r'^\s*modelo\b',line,re.I):
-                    models.update(m.upper() for m in re.findall(r'\bmodelo\s+([A-E])\b',line,re.I))
-        if len(models)>1: raise ValueError('Hay varios modelos de examen en el documento. Importa cada solucionario por separado.')
-        for page in normalized:
+        for page_number,page in enumerate(normalized,1):
             lines=page.splitlines()
             pure=[i for i,l in enumerate(lines) if PAIR.search(l) and not PAIR.sub('',l).strip(' \t,;|')]
             if not pure:
                 # Cover / instructions without a table are not solution rows.
-                if any(ROW_START.match(l) and (PAIR.search(l) or (NUMBERED_CONTENT.match(l) and not NUMERIC_HEADER.match(l))) for l in lines): raise original
+                if any((ROW_START.match(l) and (PAIR.search(l) or (NUMBERED_CONTENT.match(l) and not NUMERIC_HEADER.match(l)))) or (re.fullmatch(r'\s*\d{1,3}\s*',l) and int(l.strip())!=page_number) or re.fullmatch(r'\s*[A-EX]\s*',l,re.I) for l in lines): raise original
                 continue
             first,last=pure[0],pure[-1]
             for i,line in enumerate(lines):
@@ -100,7 +125,11 @@ def parse_document_pages(pages):
                 if i in pure or RES.search(line): rows.append(line); continue
                 if first<=i<=last:
                     # No silent loss of malformed answers inside the table.
-                    if OFFICIAL_TITLE.search(line) and not ROW_START.match(line): continue
+                    if (OFFICIAL_TITLE.search(line) or SIMPLE_TITLE.fullmatch(line)) and not ROW_START.match(line): continue
+                    raise original
+                # A detached bare number at the end could be a truncated
+                # answer, not a footer. Only tolerate the actual page number.
+                if (re.fullmatch(r'\s*\d{1,3}\s*',line) and (i<last or int(line.strip())!=page_number)) or re.fullmatch(r'\s*[A-EX]\s*',line,re.I):
                     raise original
                 if ROW_START.match(line) and (PAIR.search(line) or (NUMBERED_CONTENT.match(line) and not (i<first and NUMERIC_HEADER.match(line)))):
                     raise original
@@ -301,6 +330,14 @@ def ocr_text(image):
 
 
 def extract_key(data, filename):
+    try:
+        return _extract_key(data, filename)
+    except (ValueError,RuntimeError,TypeError,KeyError,IndexError,AttributeError,OSError) as exc:
+        from . import VERSION
+        raise ValueError(f'{exc}\n\nLector de soluciones · Ágora v{VERSION}\nArchivo: {Path(filename).name}') from exc
+
+
+def _extract_key(data, filename):
     if not data or len(data)>MAX_BYTES: raise ValueError('El documento está vacío o supera 100 MB.')
     ext=Path(filename).suffix.lower()
     if ext=='.pdf':

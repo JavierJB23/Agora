@@ -6,7 +6,7 @@ import re, json, unicodedata, hashlib
 from .topics import extract_topic
 EXTENSIONS=('.pdf','.docx')
 from .progress import matches
-from .answer_import import MAX_BYTES, PAIR
+from .answer_import import MAX_BYTES, PAIR, normalize_key_text, OFFICIAL_TITLE
 
 @dataclass(frozen=True)
 class Question:
@@ -42,17 +42,17 @@ class Question:
         if not raw or len(raw)>5: return None
         return {letter:pair[1] for letter,pair in zip('ABCDE',raw)}
 
-Q=re.compile(r'^\s*(?:(R\s*[-–]?\s*)?([1-9]\d{0,2})\s*[.,)]\s*)(\D.*)$',re.I)
-OPT=re.compile(r'^\s*([A-Ea-e])\s*[.)\-:]\s*(.+)$')
+Q=re.compile(r'^\s*(?:(R\s*[-–]?\s*)?([1-9]\d{0,2})\s*(?:[.,)](?:\s*[-–—])?|[-–—:])\s*)(\D.*)$',re.I)
+OPT=re.compile(r'^\s*([A-Ea-e])\s*(?:[.)](?:\s*[-–—])?|[-–—:])\s*(.+)$')
 RES=re.compile(r'^\s*(?:preguntas?\s+(?:de\s+)?(?:reserva|repuesto)|reservas?)\s*[:.]?\s*$',re.I)
 KEY=re.compile(r'^\s*(?:simulacro\s+\d+\s*[,.:–-]?\s*)?(?:(?:plantilla|tabla|listado)\s+(?:de\s+)?)?(?:soluciones(?:\s+correctas)?|respuestas\s+correctas|solucionario)(?:\s+(?:del?\s+)?simulacro\s+\d+)?\s*[:.]?\s*$',re.I)
 NOTE=re.compile(r'^\s*(?:respuesta\s+correcta|soluci[oó]n|explicaci[oó]n|justificaci[oó]n|comentario)\s*[:.\-]',re.I)
-def clean(s): return ' '.join(unicodedata.normalize('NFKC',s).replace('\u200b','').split())
+def clean(s): return ' '.join(normalize_key_text(s).split())
 
 def parse_fragments(fragments):
     lines=[]
     for ref,body in fragments:
-        lines.extend((ref,unicodedata.normalize('NFKC',l).replace('\u200b','')) for l in body.splitlines())
+        lines.extend((ref,normalize_key_text(l)) for l in body.splitlines())
     result=[]; warnings=[]; current=None; reserved=False; count={False:0,True:0}; skipped=False; blank=False; last_ref=''
     def finish():
         nonlocal current
@@ -65,7 +65,10 @@ def parse_fragments(fragments):
     for idx,(ref,line) in enumerate(lines):
         s=clean(line); indent=len(line)-len(line.lstrip()); page_change=ref!=last_ref; last_ref=ref
         if not s: blank=True; continue
-        if KEY.fullmatch(s): finish(); break
+        if KEY.fullmatch(s) or (OFFICIAL_TITLE.search(s) and not Q.match(s) and not OPT.match(s) and any(
+            PAIR.search(clean(future)) and not PAIR.sub('',clean(future)).strip(' \t,;|')
+            for _,future in lines[idx+1:idx+12]
+        )): finish(); break
         if current and len(current[2])>=2 and PAIR.search(s) and not PAIR.sub('',s).strip(' \t,;|'):
             finish(); break
         if RES.fullmatch(s): finish(); reserved=True; skipped=False; blank=False; continue
@@ -118,6 +121,14 @@ def parse_fragments(fragments):
     return result,warnings
 
 def extract_questions(name,data):
+    try:
+        return _extract_questions(name,data)
+    except (ValueError,RuntimeError,TypeError,KeyError,IndexError,AttributeError,OSError) as exc:
+        from . import VERSION
+        raise ValueError(f'{exc}\n\nLector de enunciados · Ágora v{VERSION}\nArchivo: {Path(name).name}') from exc
+
+
+def _extract_questions(name,data):
     suffix=Path(name).suffix.lower()
     if suffix not in EXTENSIONS or not data or len(data)>MAX_BYTES: raise ValueError('Formato o tamaño no válido.')
     fragments=[]; extraction_warnings=[]

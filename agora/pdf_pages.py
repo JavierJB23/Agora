@@ -1,9 +1,15 @@
 """Rasterize only textless pages, distinguishing truly blank pages from scans."""
 def layout_text(page):
     """An entirely empty PDF page may omit /Contents, not just contain empty text."""
-    if page.get('/Contents') is None or page.get_contents() is None:
-        return ''
-    return page.extract_text(extraction_mode='layout') or ''
+    try:
+        if page.get('/Contents') is None or page.get_contents() is None:
+            return ''
+        text=page.extract_text(extraction_mode='layout') or ''
+        return text if text.strip() else (page.extract_text() or '')
+    except (ValueError,TypeError,KeyError,IndexError,NotImplementedError,AttributeError):
+        # A malformed layout/font can defeat layout mode even with a usable
+        # text layer. Preserve the native text instead of rejecting the page.
+        return page.extract_text() or ''
 
 
 def textless_page_image(data,index):
