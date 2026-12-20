@@ -7,6 +7,7 @@ from .progress_ui import text,action,panel,clear,result_summary,sync_topics_visi
 from .grading import ExamConfig,evaluate,format_number
 from .topics import TopicLibrary
 from .training import TrainingStore,TrainingDraft,training_limits,bank,eligible,generate,questions_for,finish,answer_state,progress_groups,topic_labels,topic_availability,training_date
+from .training_clock import TrainingClock,duration_text
 from .topic_progress import EVALUABLE
 from .progress import matches
 
@@ -125,9 +126,10 @@ class QuestionPicker(QDialog):
 
 class TrainingPage(QWidget):
     def __init__(self,window):
-        super().__init__(); self.window_ref=window; self.storage=window.storage; self.store=TrainingStore(self.storage); self.root=QVBoxLayout(self); self.root.setContentsMargins(0,0,0,0); self.payload=None; self.sid=None; self.draft=None; self.home()
+        super().__init__(); self.window_ref=window; self.storage=window.storage; self.store=TrainingStore(self.storage); self.root=QVBoxLayout(self); self.root.setContentsMargins(0,0,0,0); self.payload=None; self.sid=None; self.draft=None; self.clock=None; self.clock_label=None; self.clock_button=None; self.save_notice=None; self.clock_timer=QTimer(self); self.clock_timer.setInterval(250); self.clock_timer.timeout.connect(self.clock_tick); self.home()
     def base(self,title,back):
         if getattr(self,'group',None) is not None: self.group.deleteLater(); self.group=None
+        self.clock_label=None; self.clock_button=None; self.save_notice=None
         clear(self.root); self.root.addWidget(action('‹ Volver',back),0,Qt.AlignmentFlag.AlignLeft); self.root.addWidget(text(title,'heading'))
     def home(self):
         if not self.allow_leave(): return
@@ -143,23 +145,45 @@ class TrainingPage(QWidget):
         for sid,stamp,p in self.store.entries():
             if p.get('corrected'): continue
             found=True; box=panel(self.root); box.addWidget(text(p['config']['name'],'tileTitle'))
-            done=sum(bool(a) for a in p['answers']); box.addWidget(text(f'{training_date(stamp)} · {done}/{len(p["answers"])} contestadas o marcadas','muted',True)); h=QHBoxLayout()
+            done=sum(bool(a) for a in p['answers']); box.addWidget(text(f'{training_date(stamp)} · {done}/{len(p["answers"])} contestadas o marcadas · Tiempo: {duration_text(p)}','muted',True)); h=QHBoxLayout()
             h.addWidget(action('Continuar',lambda checked=False,i=sid,x=p:self.open(i,x),'primary')); h.addWidget(action('Eliminar',lambda checked=False,i=sid:self.delete(i,self.continue_list),'softAction')); box.addLayout(h)
         if not found: self.root.addWidget(text('No hay simulacros en curso guardados.','muted'))
         self.root.addStretch()
     def allow_leave(self):
         if self.draft is None: return True
-        if self.draft.dirty and not self.save_progress(): return False
-        self.draft=None; self.sid=None; self.payload=None; return True
-    def save_progress(self,*_):
+        was_running=self.clock.running
+        self.clock.suspend(); self.clock_timer.stop()
+        if not self.save_progress():
+            if was_running: self.clock.resume()
+            self.clock_timer.start(); self.refresh_clock(); return False
+        self.draft=None; self.sid=None; self.payload=None; self.clock=None; return True
+    def save_progress(self,*_,silent=False):
         if self.draft is None: return False
+        if self.clock:
+            self.clock.snapshot(self.payload); self.last_clock_checkpoint=self.clock.elapsed_ms
         try:
             self.sid=self.draft.save() if self.draft.dirty else self.draft.sid
-            if getattr(self,'save_notice',None): self.save_notice.setText('Progreso guardado automáticamente.')
+            if self.save_notice is not None: self.save_notice.setText('Progreso guardado automáticamente.')
             return True
         except Exception as e:
-            if getattr(self,'save_notice',None): self.save_notice.setText('No se pudo guardar el progreso.')
-            QMessageBox.warning(self,'No se pudo guardar',str(e)); return False
+            if self.save_notice is not None: self.save_notice.setText('No se pudo guardar el progreso.')
+            if not silent: QMessageBox.warning(self,'No se pudo guardar',str(e))
+            return False
+    def refresh_clock(self):
+        if self.clock is None or self.clock_label is None: return
+        self.clock_label.setText(duration_text({'elapsed_ms':self.clock.elapsed_ms}))
+        self.clock_button.setText('Pausar' if self.clock.running else 'Reanudar')
+        self.clock_button.setAccessibleName('Pausar cronómetro' if self.clock.running else 'Reanudar cronómetro')
+    def clock_tick(self):
+        if self.draft is None or self.clock is None: return
+        self.refresh_clock()
+        # Persist only every five seconds, plus every user action. No database
+        # write for each UI tick or while the stopwatch is paused.
+        if self.clock.running and self.clock.elapsed_ms-self.last_clock_checkpoint>=5000:
+            self.save_progress(silent=True)
+    def toggle_clock(self):
+        if self.clock is None: return
+        self.clock.toggle(); self.refresh_clock(); self.save_progress()
     def configure(self):
         self.base('Realizar simulacro',self.home)
         try: sync_topics_visible(self); self.pool=bank(self.storage)
@@ -227,10 +251,13 @@ class TrainingPage(QWidget):
         except Exception as e: QMessageBox.warning(self,'No se pudo generar',str(e)); return
         self.open(None,p)
     def open(self,sid,p):
-        self.draft=TrainingDraft(self.store,sid,p); self.sid=sid; self.payload=self.draft.payload; self.render(); self.save_progress()
+        self.clock_timer.stop(); self.draft=TrainingDraft(self.store,sid,p); self.sid=sid; self.payload=self.draft.payload; self.clock=TrainingClock(self.payload); self.last_clock_checkpoint=self.clock.elapsed_ms; self.render(); self.save_progress(); self.clock_timer.start()
     def render(self):
         p=self.payload; c=ExamConfig(**p['config']); i=p['cursor']; q=p['items'][i]['question']; self.base(c.name,self.home)
-        save_row=QHBoxLayout(); save_row.addWidget(action('Guardar progreso',self.save_progress,'primary')); self.save_notice=text('Cambios pendientes de guardar' if self.draft.dirty else 'Progreso guardado automáticamente.','muted'); save_row.addWidget(self.save_notice); save_row.addStretch(); self.root.addLayout(save_row)
+        save_row=QHBoxLayout(); save_row.addWidget(action('Guardar progreso',self.save_progress,'primary')); self.save_notice=text('Cambios pendientes de guardar' if self.draft.dirty else 'Progreso guardado automáticamente.','muted'); save_row.addWidget(self.save_notice); save_row.addStretch()
+        self.clock_label=text('00:00:00','tileTitle'); self.clock_label.setAccessibleName('Tiempo de entrenamiento'); self.clock_label.setAlignment(Qt.AlignmentFlag.AlignCenter); self.clock_label.setMinimumWidth(115); self.clock_label.setStyleSheet('font-size:21px;font-weight:700;color:#75405B;background:#FFFFFF;border:1px solid #E8CEDB;border-radius:10px;padding:5px 10px; font-family:Consolas,monospace;')
+        self.clock_button=action('Pausar',self.toggle_clock,'softAction'); self.clock_button.setMinimumWidth(100)
+        save_row.addWidget(self.clock_label); save_row.addWidget(self.clock_button); self.root.addLayout(save_row); self.refresh_clock()
         h=QHBoxLayout(); h.addWidget(text(f'Pregunta {q["number"]} · {i+1}/{c.size}','tileTitle')); h.addStretch(); h.addWidget(text(f'{len(progress_groups(p)["answered"])}/{c.size} respondidas','muted')); self.root.addLayout(h)
         self.show_progress(p,c,i)
         box=panel(self.root); box.addWidget(text(q['stem'],'tileTitle',True)); self.group=QButtonGroup(self)
@@ -262,19 +289,26 @@ class TrainingPage(QWidget):
     def goto(self,i): self.payload['cursor']=i; self.render(); self.save_progress()
     def move(self,d): self.goto(self.payload['cursor']+d)
     def correct(self):
+        if self.draft is None: return
+        # The clock stops at the press, not at the end of the confirmation.
+        was_running=self.clock.running; self.clock.suspend(); self.clock_timer.stop(); self.clock.snapshot(self.payload); self.refresh_clock()
         pending=self.payload['answers'].count(''); msg=(f'Hay {pending} respuestas pendientes. Se contarán como blancas si son evaluables. ' if pending else '')+'¿Finalizar y corregir el entrenamiento?'
-        if QMessageBox.question(self,'Corregir simulacro',msg)!=QMessageBox.StandardButton.Yes:return
         try:
+            if QMessageBox.question(self,'Corregir simulacro',msg)!=QMessageBox.StandardButton.Yes: return
             completed=finish(self.payload); self.draft.save(completed)
-        except Exception as e: QMessageBox.warning(self,'No se pudo guardar',str(e)); return
-        self.draft=None; self.payload=None; self.sid=None; self.results(completed)
+            self.draft=None; self.payload=None; self.sid=None; self.clock=None; self.results(completed)
+        except Exception as e: QMessageBox.warning(self,'No se pudo guardar',str(e))
+        finally:
+            if self.draft is not None:
+                if was_running: self.clock.resume()
+                self.clock_timer.start(); self.refresh_clock(); self.save_progress(silent=True)
     def results(self,p):
-        self.base('Repasar respuestas · Entrenamiento',self.history); c=ExamConfig(**p['config']); result=evaluate(c,p['key'],p['answers']); result_summary(self.root,self,c,result,{},questions=questions_for(p),topic_names=topic_labels(p)); self.root.addStretch()
+        self.base('Repasar respuestas · Entrenamiento',self.history); self.root.addWidget(text('Tiempo empleado: '+duration_text(p),'tileTitle')); c=ExamConfig(**p['config']); result=evaluate(c,p['key'],p['answers']); result_summary(self.root,self,c,result,{},questions=questions_for(p),topic_names=topic_labels(p)); self.root.addStretch()
     def history(self):
         self.base('Repasar respuestas · Entrenamiento',self.home); found=False
         for sid,stamp,p in self.store.entries():
             if not p.get('corrected'): continue
-            found=True; c=ExamConfig(**p['config']); r=evaluate(c,p['key'],p['answers']); box=panel(self.root); box.addWidget(text(c.name,'tileTitle')); box.addWidget(text(f'{training_date(stamp)} · Nota {format_number(r.grade)} / {c.maximum} · {r.correct} aciertos · {r.wrong} fallos · {r.blank} blancos','muted',True)); h=QHBoxLayout(); h.addWidget(action('Abrir',lambda checked=False,x=p:self.results(x),'primary')); h.addWidget(action('Eliminar',lambda checked=False,i=sid:self.delete(i,self.history),'softAction')); box.addLayout(h)
+            found=True; c=ExamConfig(**p['config']); r=evaluate(c,p['key'],p['answers']); box=panel(self.root); box.addWidget(text(c.name,'tileTitle')); box.addWidget(text(f'{training_date(stamp)} · Nota {format_number(r.grade)} / {c.maximum} · {r.correct} aciertos · {r.wrong} fallos · {r.blank} blancos · Tiempo: {duration_text(p)}','muted',True)); h=QHBoxLayout(); h.addWidget(action('Abrir',lambda checked=False,x=p:self.results(x),'primary')); h.addWidget(action('Eliminar',lambda checked=False,i=sid:self.delete(i,self.history),'softAction')); box.addLayout(h)
         if not found: self.root.addWidget(text('Todavía no hay entrenamientos corregidos.','muted'))
         self.root.addStretch()
     def delete(self,sid,callback):

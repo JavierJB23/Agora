@@ -422,7 +422,7 @@ def remove_print_ink(im, blue, red, rows, radius):
     return blue,red
 
 
-def red_strike(im, mark, blue_ink=False):
+def red_strike(im, mark, blue_ink=False, strict=False):
     """Detect a long red stroke across a row, not an isolated red correction X.
     Work in the same horizontal row crop shown to the user, including gaps.
     """
@@ -438,6 +438,14 @@ def red_strike(im, mark, blue_ink=False):
     mask=((r-g>=9)&(r-b>=8)&(g<225)&(r<252)&(r-b>=1.25*np.maximum(b-g,0))&((background-gray)>=5)).astype(np.uint8)
     if blue_ink:
         mask=((b-r>=4)&(b-g>=6)&(r<190)&((background-gray)>=5)).astype(np.uint8)
+    if strict:
+        # On rescaled photographs faint chromatic interpolation around
+        # printed rings/alternating grey bands is not a continuous pen line.
+        # A long stroke outside the circles is still checked independently.
+        if blue_ink:
+            mask &= ((b-r>=16)&(b-g>=17)).astype(np.uint8)
+        else:
+            mask &= ((r-g>=25)&(r-b>=23)&(b<190)).astype(np.uint8)
     # A stroke may be interrupted by dark printed outlines. Vote along near-horizontal lines.
     yy,xx=np.nonzero(mask)
     if len(xx)<w*.35: return False
@@ -911,7 +919,7 @@ def extended_strike(im,row):
     return None
 
 
-def scan_repeated_rows(im, positions, extended=True):
+def scan_repeated_rows(im, positions, extended=True, strict_strike=False):
     """Sample within real cells; don't let the printed rim vote for a pen mark."""
     marks=[]; rows=[np.array(p,float) for _,p in positions]
     # Adaptive cell radius from printed pitch; use central region only.
@@ -935,8 +943,8 @@ def scan_repeated_rows(im, positions, extended=True):
         m=Mark(number,suggestion,status,tuple(scores),tuple(reds),crop,quad)
         strike=extended_strike(im,row) if extended else None
         if strike: m=replace(m,status=f'Posible anulada · tachadura {strike} · revisar')
-        elif red_strike(im,m): m=replace(m,status='Posible anulada · tachadura roja · revisar')
-        elif red_strike(im,m,True): m=replace(m,status='Posible anulada · tachadura azul · revisar')
+        elif red_strike(im,m,strict=strict_strike): m=replace(m,status='Posible anulada · tachadura roja · revisar')
+        elif red_strike(im,m,True,strict=strict_strike): m=replace(m,status='Posible anulada · tachadura azul · revisar')
         marks.append(m)
     return marks
 
@@ -945,7 +953,7 @@ def paper_balance(im):
     return np.clip(im.astype(np.float32)*235/np.maximum(paper.astype(np.float32),60),0,255).astype(np.uint8)
 
 
-def scan_legacy_photo(im, positions):
+def scan_legacy_photo(im, positions, strict_color=False):
     """Correct local paper colour without ever turning ambiguous ink into a blank.
     The printed outline/letter contributes a baseline, independently per option.
     Keep the original image and all review geometry unchanged.
@@ -955,28 +963,34 @@ def scan_legacy_photo(im, positions):
     cast=np.percentile(np.ptp(paper.astype(np.int16),axis=2),75)
     clean=cast<7 and np.median(paper)>225
     bal=im if clean else np.clip(im.astype(np.float32)*235/np.maximum(paper.astype(np.float32),60),0,255).astype(np.uint8)
-    marks=scan_repeated_rows(bal,positions)
+    marks=scan_repeated_rows(bal,positions,strict_strike=strict_color)
     gray=cv.cvtColor(bal,cv.COLOR_RGB2GRAY)
     a=bal.astype(np.int16); R,G,B=a.transpose(2,0,1)
-    density=[]; neutral=[]; red=[]; print_delta=[]; ink_value=[]
+    density=[]; neutral=[]; red=[]; print_delta=[]; ink_value=[]; saturated_blue=[]; print_spread=[]
     for _,row in positions:
         row=np.asarray(row); rad=max(3,round(np.linalg.norm(row[-1]-row[0])*.13))
-        ds=[]; ns=[]; rs=[]; pd=[]; vv=[]
+        ds=[]; ns=[]; rs=[]; pd=[]; vv=[]; bs=[]; spread=[]
         for x,y in row:
             x,y=int(round(x)),int(round(y)); sl=np.s_[max(0,y-rad):y+rad+1,max(0,x-rad):x+rad+1]
             dark=gray[sl]<145
             ds.append(float(dark.mean()))
+            bs.append(float((dark & (B[sl]-R[sl]>18) & (B[sl]-G[sl]>18)).mean()))
+            spread.append(float(np.median(np.ptp(a[sl],axis=2)[dark])) if dark.any() else 255.)
             ns.append(float((dark & (B[sl]-R[sl]>=-7) & (B[sl]-G[sl]>=2)).mean()))
             rs.append(float((dark & (R[sl]-B[sl]>22) & (R[sl]-G[sl]>22)).mean()))
             # Median chromaticity of dark pixels, independent of how many there are.
             pd.append(float(np.median((R[sl]-B[sl])[dark])) if dark.any() else 0.)
             vv.append(float(np.median(gray[sl][dark])) if dark.any() else 235.)
-        density.append(ds); neutral.append(ns); red.append(rs); print_delta.append(pd); ink_value.append(vv)
+        density.append(ds); neutral.append(ns); red.append(rs); print_delta.append(pd); ink_value.append(vv); saturated_blue.append(bs); print_spread.append(spread)
     base=np.percentile(density,20,axis=0)
     neutral_base=np.percentile(neutral,20,axis=0)
     red_base=np.percentile(red,20,axis=0)
+    # Neutral print can acquire small spurious chromatic fringes from JPEG,
+    # glare or white balance. Estimate the repeated printed colour using the
+    # least-blue cells of each row, never from a saved exam or filename.
+    neutral_print=strict_color and np.median([v for row in print_spread for v in sorted(row)[:2]])<18
     out=[]
-    for mark,d,n,r,pd,vv in zip(marks,density,neutral,red,print_delta,ink_value):
+    for mark,d,n,r,pd,vv,sb in zip(marks,density,neutral,red,print_delta,ink_value,saturated_blue):
         if 'Posible anulada' in mark.status:
             out.append(mark); continue
         scores=np.asarray(mark.scores); biggest=np.argsort(scores)[-2:]
@@ -1008,6 +1022,10 @@ def scan_legacy_photo(im, positions):
                 mark=replace(mark,suggestion='ABC'[j],status='Azul débil: revisar')
             elif np.max(extra)>.11 or np.max(rr)>.10 or np.max(nr)>.09 or (not clean and max(d)>.16 and (max(d)-min(d)>.10)):
                 mark=replace(mark,suggestion='',status='Tinta dudosa · posible marca tenue o corrección · revisar')
+        if neutral_print and mark.suggestion and sb['ABC'.index(mark.suggestion)]<.045:
+            mark=replace(mark,suggestion='',status='Tinta dudosa · color insuficiente sobre impresión neutra · revisar')
+        elif neutral_print and not mark.suggestion and max(sb)>.025 and 'Tinta dudosa' not in mark.status:
+            mark=replace(mark,status='Tinta dudosa · posible tinta azul tenue · revisar')
         if mark.suggestion and np.max(rr)>.16 and 'rojo' not in mark.status:
             mark=replace(mark,status=mark.status+' · posible rojo')
         out.append(mark)
@@ -1057,7 +1075,7 @@ def verify_numbered_rows(im, marks, square_grid=False):
     return marks
 
 
-def _automatic_page(im, questions, reserves=0, options=3, previous=None, progress=None):
+def _automatic_page(im, questions, reserves=0, options=3, previous=None, progress=None, header_hint=None):
     """Try independent normalizations; only install a verified row sequence."""
     report=progress or (lambda *_:None)
     report(.05,"Preparando imagen")
@@ -1065,6 +1083,18 @@ def _automatic_page(im, questions, reserves=0, options=3, previous=None, progres
     raw=original_canvas(im)[0]
     errors=[]
     report(.18,"Localizando casillas")
+    if header_hint is not None:
+        pitch=np.linalg.norm(header_hint[-1,:2]-header_hint[0,:2])/3
+        height=float(np.median(header_hint[:,1]))
+        # Fast route only when the printed content clearly falls outside the
+        # previous search margins/scale. The standard path remains intact.
+        if height<HEIGHT*.15 or not 205<=pitch<=295:
+            from .legacy_recovery import recover_main
+            try:
+                view,marks=recover_main(raw,header_hint)
+                report(.60,"Interpretando marcas")
+                return view,marks
+            except (ValueError,cv.error,IndexError) as e: errors.append(str(e))
     if options<=3 and questions<=120:
         # Preserve the actual camera aspect ratio first; a global paper warp
         # can introduce artifacts when the photographed page is curved.
@@ -1100,6 +1130,13 @@ def _automatic_page(im, questions, reserves=0, options=3, previous=None, progres
                     # Do not impose the old horizontal-only header heuristic.
                     return candidate,marks
                 except (ValueError,cv.error,IndexError) as e: errors.append(str(e))
+    if options<=3 and questions<=120:
+        # A photograph with unfamiliar margins, scale or illumination may
+        # still contain the same complete form. Recover from printed content.
+        from .legacy_recovery import recover
+        try:
+            return recover(raw,aligned)
+        except (ValueError,cv.error,IndexError) as e: errors.append(str(e))
     for candidate in (aligned,raw):
         try:
             slot=identify(candidate)
@@ -1130,40 +1167,56 @@ def _automatic_page(im, questions, reserves=0, options=3, previous=None, progres
 
 
 def automatic_page(im, questions, reserves=0, options=3, previous=None, progress=None, verify_ocr=False):
-    # EXIF may be absent or a phone may supply a sideways pixel array.
-    # Work on an independent upright candidate, without changing the saved original.
-    candidates=(cv.rotate(im,cv.ROTATE_90_CLOCKWISE),cv.rotate(im,cv.ROTATE_90_COUNTERCLOCKWISE),im) if im.shape[1]>im.shape[0]*1.12 else (im,)
-    error=None
-    for candidate in candidates:
-        try:
-            canvas,marks=_automatic_page(candidate,questions,reserves,options,previous,progress)
-            break
-        except ValueError as exc: error=exc
-    else: raise error
-    if not verify_ocr: return canvas,marks
-    if progress: progress(.78,'Comprobando numeración impresa')
-    from .number_ocr import verify
+    # EXIF may be absent. Try every right-angle rotation, not merely
+    # landscape photos, but keep the proven upright route first.
+    if im.shape[1]>im.shape[0]*1.12:
+        angles=(cv.ROTATE_90_CLOCKWISE,cv.ROTATE_90_COUNTERCLOCKWISE,None,cv.ROTATE_180)
+    else:
+        angles=(None,cv.ROTATE_180,cv.ROTATE_90_CLOCKWISE,cv.ROTATE_90_COUNTERCLOCKWISE)
+    if min(im.shape[:2])<450:
+        raise ValueError('Resolución insuficiente. Fotografía la hoja completa con mayor nitidez.')
+    if verify_ocr:
+        from .number_ocr import verify
     def check(view,rows):
+        if not verify_ocr: return rows
+        if progress: progress(.78,'Comprobando numeración impresa')
         checked,_,_,conflicts=verify(view,rows)
         if conflicts: raise ValueError('El OCR detecta una posible discontinuidad de numeración en el bloque '+', '.join(conflicts)+'. No se aplicará una lectura dudosa.')
         return checked
-    try:
-        return canvas,check(canvas,marks)
-    except (RuntimeError,OSError,subprocess.TimeoutExpired):
-        # A local engine failure never masquerades as OCR verification.
-        return canvas,[replace(m,number_check='unavailable') for m in marks]
-    except ValueError as original:
-        if options<=3 and questions<=120 and len(marks) in (9,120):
-            from .legacy_lattice import main_positions,reserve_positions
-            detector=main_positions if len(marks)==120 else reserve_positions
-            for view in (canvas,original_canvas(candidate)[0],align(candidate)):
-                try:
-                    positions=detector(view); alternative=scan_legacy_photo(view,positions)
-                    checked=check(view,alternative)
-                    if [m.number for m in checked]==[n for n,_ in positions]:
-                        return view,checked
-                except (ValueError,cv.error,IndexError,RuntimeError,OSError,subprocess.TimeoutExpired): pass
-        raise original
+    error=None
+    for angle in angles:
+        candidate=im if angle is None else cv.rotate(im,angle)
+        try:
+            # A row of four headers at the bottom is independent evidence
+            # that the legacy sheet is inverted. Do not feed it into a
+            # generic numbering route that could reverse all 120 answers.
+            bars=None
+            if options==3 and questions<=120:
+                from .legacy_recovery import header_group
+                bars=header_group(original_canvas(candidate)[0])
+                if bars is not None and np.median(bars[:,1])>HEIGHT*.65:
+                    raise ValueError('Cabeceras invertidas; comprobando otra orientación.')
+            canvas,marks=_automatic_page(candidate,questions,reserves,options,previous,progress,header_hint=bars)
+            try:
+                return canvas,check(canvas,marks)
+            except (RuntimeError,OSError,subprocess.TimeoutExpired):
+                return canvas,[replace(m,number_check='unavailable') for m in marks]
+            except ValueError as original:
+                if options<=3 and questions<=120 and len(marks) in (9,120):
+                    from .legacy_lattice import main_positions,reserve_positions
+                    detector=main_positions if len(marks)==120 else reserve_positions
+                    for view in (canvas,original_canvas(candidate)[0],align(candidate)):
+                        try:
+                            positions=detector(view); alternative=scan_legacy_photo(view,positions)
+                            checked=check(view,alternative)
+                            if [m.number for m in checked]==[n for n,_ in positions]:
+                                return view,checked
+                        except (ValueError,cv.error,IndexError,RuntimeError,OSError,subprocess.TimeoutExpired): pass
+                # A failed OCR candidate must not prevent a later orientation
+                # from succeeding (previously the loop exited before OCR).
+                error=original
+        except (ValueError,cv.error,IndexError) as exc: error=exc
+    raise ValueError(str(error) if error else 'No se ha podido verificar la hoja.')
 
 
 def guided_block(im, points, rows, options, start):
