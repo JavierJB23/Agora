@@ -393,7 +393,7 @@ class MainWindow(QMainWindow):
         try: rows=self.storage.attempts()
         except Exception as e: l.addWidget(label('No se pudieron leer los simulacros: '+str(e),wrap=True)); return
         query=self.history_search.text(); rows=[(i,t,d) for i,t,d in rows if matches(query,d.get('form',{}).get('name',d['config']['name']), 'Corrección automática' if d.get('mode')=='automatic' else 'Corrección manual',datetime.fromisoformat(t).astimezone().strftime('%d/%m/%Y'))]
-        if not rows: l.addWidget(label('No hay simulacros que coincidan.' if query else 'Todavía no hay simulacros guardados. Pulsa Guardar progreso en cualquiera de los correctores.','muted',True)); return
+        if not rows: l.addWidget(label('No hay simulacros que coincidan.' if query else 'Todavía no hay simulacros guardados.','muted',True)); return
         for i,stamp,d in rows:
             c=ExamConfig(**d['config']); answers=d['answers']; key=d['key']; count=sum(bool(v) for v in answers); complete=bool(d.get('key_source')) and all(key) and all(answers) and not d.get('form') and d.get('corrected',d.get('stage')==3)
             name=d.get('form',{}).get('name',c.name) or c.name
@@ -411,7 +411,7 @@ class MainWindow(QMainWindow):
     def delete_history(self,aid,name):
         text=f'Se va a borrar el simulacro «{name}». Esta operación no se puede deshacer. ¿Seguro que quieres continuar?'
         if any(getattr(self,m).attempt_id==aid for m in ('manual','automatic')):
-            text+='\n\nTambién se eliminará su borrador activo, incluidos los cambios no guardados.'
+            text+='\n\nTambién se eliminará su borrador activo.'
         if not confirm(self,'Eliminar simulacro',text): return
         try:
             if not self.storage.delete_attempt(aid):

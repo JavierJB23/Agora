@@ -149,18 +149,17 @@ class TrainingPage(QWidget):
         self.root.addStretch()
     def allow_leave(self):
         if self.draft is None: return True
-        if self.draft.dirty:
-            box=QMessageBox(self); box.setWindowTitle('Cambios sin guardar'); box.setText('No has guardado el progreso del entrenamiento. ¿Qué quieres hacer?'); box.setInformativeText('Si sales sin guardar, perderás los cambios desde el último guardado.'); box.setIcon(QMessageBox.Icon.Question)
-            save=box.addButton('Guardar y salir',QMessageBox.ButtonRole.AcceptRole); leave=box.addButton('Salir sin guardar',QMessageBox.ButtonRole.DestructiveRole); cancel=box.addButton('Cancelar',QMessageBox.ButtonRole.RejectRole); box.setDefaultButton(save); box.setEscapeButton(cancel); box.exec()
-            if box.clickedButton() is save:
-                if not self.save_progress(): return False
-            elif box.clickedButton() is not leave: return False
+        if self.draft.dirty and not self.save_progress(): return False
         self.draft=None; self.sid=None; self.payload=None; return True
     def save_progress(self,*_):
         if self.draft is None: return False
         try:
-            self.sid=self.draft.save(); self.save_notice.setText('Progreso guardado.'); return True
-        except Exception as e: QMessageBox.warning(self,'No se pudo guardar',str(e)); return False
+            self.sid=self.draft.save() if self.draft.dirty else self.draft.sid
+            if getattr(self,'save_notice',None): self.save_notice.setText('Progreso guardado automáticamente.')
+            return True
+        except Exception as e:
+            if getattr(self,'save_notice',None): self.save_notice.setText('No se pudo guardar el progreso.')
+            QMessageBox.warning(self,'No se pudo guardar',str(e)); return False
     def configure(self):
         self.base('Realizar simulacro',self.home)
         try: sync_topics_visible(self); self.pool=bank(self.storage)
@@ -228,10 +227,10 @@ class TrainingPage(QWidget):
         except Exception as e: QMessageBox.warning(self,'No se pudo generar',str(e)); return
         self.open(None,p)
     def open(self,sid,p):
-        self.draft=TrainingDraft(self.store,sid,p); self.sid=sid; self.payload=self.draft.payload; self.render()
+        self.draft=TrainingDraft(self.store,sid,p); self.sid=sid; self.payload=self.draft.payload; self.render(); self.save_progress()
     def render(self):
         p=self.payload; c=ExamConfig(**p['config']); i=p['cursor']; q=p['items'][i]['question']; self.base(c.name,self.home)
-        save_row=QHBoxLayout(); save_row.addWidget(action('Guardar progreso',self.save_progress,'primary')); self.save_notice=text('Cambios sin guardar' if self.draft.dirty else 'Progreso guardado.','muted'); save_row.addWidget(self.save_notice); save_row.addStretch(); self.root.addLayout(save_row)
+        save_row=QHBoxLayout(); save_row.addWidget(action('Guardar progreso',self.save_progress,'primary')); self.save_notice=text('Cambios pendientes de guardar' if self.draft.dirty else 'Progreso guardado automáticamente.','muted'); save_row.addWidget(self.save_notice); save_row.addStretch(); self.root.addLayout(save_row)
         h=QHBoxLayout(); h.addWidget(text(f'Pregunta {q["number"]} · {i+1}/{c.size}','tileTitle')); h.addStretch(); h.addWidget(text(f'{len(progress_groups(p)["answered"])}/{c.size} respondidas','muted')); self.root.addLayout(h)
         self.show_progress(p,c,i)
         box=panel(self.root); box.addWidget(text(q['stem'],'tileTitle',True)); self.group=QButtonGroup(self)
@@ -259,8 +258,8 @@ class TrainingPage(QWidget):
         dlg=QuestionPicker(self,self.payload,progress)
         if dlg.exec()==QDialog.DialogCode.Accepted and dlg.target is not None: self.goto(dlg.target)
     def answer(self,value):
-        self.payload['answers'][self.payload['cursor']]=value; self.render()
-    def goto(self,i): self.payload['cursor']=i; self.render()
+        self.payload['answers'][self.payload['cursor']]=value; self.render(); self.save_progress()
+    def goto(self,i): self.payload['cursor']=i; self.render(); self.save_progress()
     def move(self,d): self.goto(self.payload['cursor']+d)
     def correct(self):
         pending=self.payload['answers'].count(''); msg=(f'Hay {pending} respuestas pendientes. Se contarán como blancas si son evaluables. ' if pending else '')+'¿Finalizar y corregir el entrenamiento?'

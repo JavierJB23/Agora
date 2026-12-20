@@ -132,7 +132,7 @@ class TrainingStore:
 
 
 class TrainingDraft:
-    """Work in memory until the user explicitly saves or finishes the exam."""
+    """Track a mutable live session and atomically persist each requested revision."""
     def __init__(self,store,sid,payload):
         self.store=store; self.sid=sid; self.payload=deepcopy(payload)
         self.saved=deepcopy(payload) if sid is not None else None

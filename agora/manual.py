@@ -32,7 +32,7 @@ def confirm(parent,title,text):
 class ManualPage(QWidget):
     def __init__(self, storage, go_home, mode="manual"):
         super().__init__(); self.mode=mode; self.storage=storage; self.optical_cache={}; self.config=ExamConfig(); self.key=['']*self.config.size; self.answers=['']*self.config.size; self.annul_originals={}
-        self.key_source=''; self.document_ref=None; self.questionnaire_ref=None; self.template_id=None; self.stage=0; self.cursor=0; self.result=None; self._template_items=[]; self.persist_failed=False; self.attempt_id=None; self.saved_snapshot=None; self.form_override=None; self.expected_counts=None
+        self.key_source=''; self.document_ref=None; self.questionnaire_ref=None; self.template_id=None; self.stage=0; self.cursor=0; self.result=None; self._template_items=[]; self.persist_failed=False; self.attempt_id=None; self.saved_snapshot=None; self.form_override=None; self.expected_counts=None; self._updating_form=False
         self.root=QVBoxLayout(self); self.root.setContentsMargins(0,0,0,0); self.root.setSpacing(10)
         top=QHBoxLayout(); top.addWidget(btn('‹  Volver al inicio',go_home)); top.addWidget(btn('Guardar progreso',self.save_progress,'primary')); top.addStretch(); self.root.addLayout(top)
         self.root.addWidget(label('Corrector automático' if mode=='automatic' else 'Corrector manual','heading'))
@@ -100,35 +100,59 @@ class ManualPage(QWidget):
     def dirty(self):
         return self.active() and self.comparable(self.payload(True))!=self.comparable(self.saved_snapshot)
 
+    def commit_form(self):
+        """Apply valid form values without disturbing the imported exam structure."""
+        if self.stage!=0 or not hasattr(self,'name'): return
+        f=self.form_data()
+        c=replace(self.config,name=f['name'].strip(),penalty=f['penalty'].strip().replace(',','.'),maximum=f['maximum'].strip().replace(',','.'),floor_zero=f['floor_zero'])
+        counts=(f['questions'],f['reserves'])
+        if self.result is not None:
+            self.result=evaluate(c,self.key,self.answers)
+        self.config=c; self.expected_counts=counts; self.form_override=None
+
+    def form_changed(self,*_):
+        if not self._updating_form and self.stage==0: self.persist(True)
+
     def persist(self,read_form=False):
+        if self._updating_form: return True
         try:
-            self.storage.save_draft(self.payload(read_form),self.mode,self.optical_cache.get('records',{}).values()); self.persist_failed=False
-            self.notice.setText('Cambios sin guardar' if self.dirty() else 'Sin cambios pendientes')
+            if read_form: self.commit_form()
+            if not self.active(): return True
+            d=self.payload(False)
+            if d!=self.saved_snapshot:
+                self.attempt_id=self.storage.save_attempt(d,self.attempt_id,self.optical_cache.get('records',{}).values())
+                self.saved_snapshot=dict(d,attempt_id=self.attempt_id)
+            self.persist_failed=False; self.notice.setText('Progreso guardado automáticamente.')
             return True
         except Exception as e:
-            self.persist_failed=True; self.notice.setText('No se pudo guardar el borrador: '+str(e)); return False
+            self.persist_failed=True; self.notice.setText('Cambios pendientes de guardar: '+str(e)); return False
 
     def save_progress(self, *_):
         if not self.active():
             QMessageBox.information(self,'Guardar progreso','Configura un simulacro antes de guardarlo.'); return False
-        try:
-            d=self.payload(True); self.attempt_id=self.storage.save_attempt(d,self.attempt_id,self.optical_cache.get('records',{}).values()); self.saved_snapshot=dict(d,attempt_id=self.attempt_id)
-            self.persist_failed=False; self.notice.setText('Progreso guardado en Mis simulacros.')
-            return True
-        except Exception as e:
-            QMessageBox.warning(self,'No se pudo guardar',str(e)); return False
+        if not self.persist(True):
+            QMessageBox.warning(self,'No se pudo guardar',self.notice.text()); return False
+        return True
 
     def allow_leave(self):
-        if self.dirty():
-            box=QMessageBox(self); box.setWindowTitle('Cambios sin guardar'); box.setText('No has guardado el progreso en Mis simulacros. ¿Qué quieres hacer?'); box.setInformativeText('Si sales sin guardar, perderás los cambios desde el último guardado.'); box.setIcon(QMessageBox.Icon.Question)
-            save=box.addButton('Guardar y salir',QMessageBox.ButtonRole.AcceptRole); leave=box.addButton('Salir sin guardar',QMessageBox.ButtonRole.DestructiveRole); cancel=box.addButton('Cancelar',QMessageBox.ButtonRole.RejectRole); box.setDefaultButton(save); box.setEscapeButton(cancel); box.exec()
-            if box.clickedButton() is save:
-                if not self.save_progress(): return False
-            elif box.clickedButton() is not leave: return False
+        if self.active() and not self.persist(True):
+            QMessageBox.warning(self,'No se pudo guardar',self.notice.text()+'\nCorrige el problema antes de salir.')
+            return False
         return self.start_new()
 
     def allow_enter(self):
-        # Only Mis simulacros can reopen archived work. A normal entry is always new.
+        # Recover an older unarchived draft or the last interrupted session.
+        try:
+            draft=self.storage.load_draft(self.mode)
+            if draft:
+                aid=draft.get('attempt_id')
+                archived=self.storage.load_attempt(aid) if aid is not None else None
+                if draft!=archived:
+                    self.restore(draft); self.render()
+                    self.persist(True)  # allow correction of a recoverable invalid form
+                    return True
+        except Exception as e:
+            QMessageBox.warning(self,'No se pudo recuperar el progreso',str(e)); return False
         return self.start_new()
 
     def start_new(self):
@@ -141,7 +165,7 @@ class ManualPage(QWidget):
         self.optical_cache.clear(); self.config=ExamConfig(); self.key=['']*self.config.size; self.answers=['']*self.config.size; self.annul_originals={}; self.key_source=''; self.document_ref=None; self.questionnaire_ref=None; self.template_id=None; self.result=None; self.stage=0; self.cursor=0; self.attempt_id=None; self.saved_snapshot=None; self.form_override=None; self.expected_counts=None; self.persist_failed=False; self.notice.setText(''); self.render()
 
     def open_saved(self,attempt_id):
-        if self.active() and not confirm(self,'Abrir simulacro','Se sustituirá el borrador actual. El progreso no guardado en Mis simulacros se perderá. ¿Continuar?'): return False
+        if self.active() and not self.persist(True): return False
         try:
             d=self.storage.load_attempt(attempt_id)
             if not d: raise ValueError('Simulacro no encontrado.')
@@ -204,7 +228,8 @@ class ManualPage(QWidget):
         return True
 
     def key_summary_text(self):
-        return f'Solucionario: {self.config.questions} preguntas · {self.config.reserves} reservas · {self.config.options} opciones'
+        active=next((name for tid,name,_ in self._template_items if tid==self.template_id),None)
+        return (f'Solución activa: {active} · ' if active else '')+f'Solucionario: {self.config.questions} preguntas · {self.config.reserves} reservas · {self.config.options} opciones'
 
     def show_config(self):
         p=panel(self.body); p.addWidget(label('Datos del examen','tileTitle'))
@@ -223,18 +248,20 @@ class ManualPage(QWidget):
             f=self.form_override; self.name.setText(f['name']); self.penalty.setCurrentText(f['penalty']); self.maximum.setText(f['maximum']); self.floor.setChecked(f['floor_zero']); self.question_count.setValue(f.get('questions',q)); self.reserve_count.setValue(f.get('reserves',r))
         self.key_summary=label(self.key_summary_text(),'tileTitle',True); p.addWidget(self.key_summary); self.key_summary.setVisible(bool(self.key_source))
         t=panel(self.body); t.addWidget(label('Soluciones guardadas','tileTitle')); self.templates_combo=SafeComboBox(); search_row=QHBoxLayout(); search_row.addWidget(self.templates_combo,3); self.template_search=QLineEdit(); self.template_search.setPlaceholderText('Buscar solución…'); self.template_search.setClearButtonEnabled(True); search_row.addWidget(self.template_search,2); t.addLayout(search_row); self.template_suggestions=QStringListModel(self.template_search); self.template_completer=QCompleter(self.template_suggestions,self.template_search); self.template_completer.setCompletionMode(QCompleter.CompletionMode.UnfilteredPopupCompletion); self.template_completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive); self.template_completer.setMaxVisibleItems(8); self.template_completer.setWidget(self.template_search); popup=self.template_completer.popup(); popup.setObjectName('templateSuggestions'); popup.setMouseTracking(True); popup.viewport().setMouseTracking(True); popup.setAlternatingRowColors(True); popup.setTextElideMode(Qt.TextElideMode.ElideRight); popup.setStyleSheet("QAbstractItemView#templateSuggestions { background: #fffafd; alternate-background-color: #faedf4; color: #75405B; border: 1px solid #dfb9cc; border-radius: 8px; padding: 4px; outline: 0; selection-background-color: #a55379; selection-color: white; } QAbstractItemView#templateSuggestions::item { padding: 8px 10px; min-height: 26px; border-bottom: 1px solid #efd5e2; } QAbstractItemView#templateSuggestions::item:hover { background: #f1d0df; color: #75405B; } QAbstractItemView#templateSuggestions::item:selected { background: #a55379; color: white; }"); popup.viewport().setCursor(Qt.CursorShape.PointingHandCursor); self.template_completer.activated[str].connect(self.pick_template_suggestion); self.template_search.textChanged.connect(self.filter_templates); self.template_search.textEdited.connect(self.show_template_suggestions); self.template_search.returnPressed.connect(self.search_template_enter)
-        row=QHBoxLayout(); row.addWidget(btn('Consultar solución',self.view_template)); self.use_template_button=btn('Usar solución',self.load_template); row.addWidget(self.use_template_button); self.use_template_button.hide(); row.addWidget(btn('Eliminar solución',self.remove_template)); row.addWidget(btn('Quitar solución',self.clear_template)); row.addStretch(); t.addLayout(row); self.refresh_templates(); self.templates_combo.activated.connect(self.template_selected)
+        row=QHBoxLayout(); row.addWidget(btn('Consultar solución',self.view_template)); row.addWidget(btn('Eliminar solución',self.remove_template)); row.addWidget(btn('Quitar solución',self.clear_template)); row.addStretch(); t.addLayout(row); self.refresh_templates(); self.templates_combo.activated.connect(self.template_selected)
+        for signal in (self.name.textChanged,self.penalty.currentTextChanged,self.maximum.textChanged,self.floor.toggled,self.question_count.valueChanged,self.reserve_count.valueChanged): signal.connect(self.form_changed)
         p2=panel(self.body,12); row=QHBoxLayout(); row.addWidget(btn('Nuevo / limpiar borrador',self.reset)); row.addStretch(); p2.addLayout(row); p2.addWidget(btn('Continuar a enunciados  ›',lambda:self.apply_config(target=4),'primary'))
 
     def refresh_templates(self):
         try: self._template_items=self.storage.templates()
         except Exception as e: self.notice.setText('No se pudieron cargar las soluciones: '+str(e)); self._template_items=[]
         self.filter_templates(preferred=self.template_id)
+        self.key_summary.setText(self.key_summary_text())
 
     def filter_templates(self,*_,preferred=None):
         import unicodedata
         def normal(s): return ''.join(c for c in unicodedata.normalize('NFKD',s.casefold()) if not unicodedata.combining(c))
-        query=normal(self.template_search.text()).split(); selected=preferred if preferred is not None else self.templates_combo.currentData()
+        query=normal(self.template_search.text()).split(); selected=preferred if preferred is not None else (self.templates_combo.currentData() or self.template_id)
         previous=self.templates_combo.blockSignals(True)
         try:
             self.templates_combo.clear(); self.templates_combo.addItem('Selecciona una solución',None)
@@ -266,15 +293,17 @@ class ManualPage(QWidget):
         elif self.templates_combo.count()>2: self.templates_combo.showPopup()
 
     def update_template_action(self):
-        tid=self.templates_combo.currentData()
-        self.use_template_button.setVisible(tid is not None and tid!=self.template_id)
+        # The combo is a selector, not a pending action. Keep the loaded identity explicit.
+        active=next((name for tid,name,_ in self._template_items if tid==self.template_id),None)
+        self.templates_combo.setToolTip('Solución activa: '+active if active else 'Selecciona una solución guardada')
 
     def template_selected(self,*_):
         tid=self.templates_combo.currentData()
-        if tid is None or tid==self.template_id:
-            self.update_template_action(); return
-        # Selection alone must not overwrite an existing exam or its name.
-        if not self.active(): self.load_template()
+        if tid is not None and tid!=self.template_id:
+            if not self.load_template():
+                self.templates_combo.setCurrentIndex(max(0,self.templates_combo.findData(self.template_id)))
+        elif tid is None and self.template_id is not None:
+            self.templates_combo.setCurrentIndex(max(0,self.templates_combo.findData(self.template_id)))
         self.update_template_action()
 
     def view_template(self):
@@ -295,38 +324,58 @@ class ManualPage(QWidget):
             d=next(p for i,n,p in self._template_items if i==tid); c=ExamConfig(**d['config']); k=list(d['key'])
             evaluate(c,k,['-']*c.size)
         except Exception as e: QMessageBox.warning(self,'Solución no válida',str(e)); return False
-        if self.active() and not confirm(self,'Cargar solución','Se reemplazará el borrador actual, incluidas tus respuestas. ¿Continuar? Si eliges No, podrás consultar o eliminar la solución sin cargarla.'):
-            self.notice.setText('Solución seleccionada, no cargada'); return False
-        # Stay in configuration so Consultar / Eliminar remain accessible.
-        self.optical_cache.clear(); self.template_id=tid; self.document_ref=d.get('document_ref'); self.questionnaire_ref=None; self.attempt_id=None; self.saved_snapshot=None; self.config=c; self.key=k; self.key_source=d.get('key_source') or 'Solución guardada'; self.answers=['']*c.size; self.annul_originals={}; self.result=None; self.cursor=0; self.form_override=None
-        self.expected_counts=(c.questions,c.reserves); self.question_count.setValue(c.questions); self.reserve_count.setValue(c.reserves)
-        self.name.setText(c.name); self.penalty.setCurrentText(c.penalty); self.maximum.setText(c.maximum); self.floor.setChecked(c.floor_zero)
+        # Keep the attempt, its own name, enunciados, photographs and answers.
+        # Map by printed question number (ordinary/reserve), not by array offset.
+        old=self.config
+        old_values={old.number(i):(v,self.annul_originals.get(str(i)),self.optical_cache.get('text_documents',{}).get(str(i))) for i,v in enumerate(self.answers)}
+        numbers={c.number(i) for i in range(c.size)}
+        valid=(*c.letters,'-','X','')
+        lost=[n for n,(v,original,_) in old_values.items() if v and (n not in numbers or v not in valid or (original is not None and original not in valid))]
+        if lost and not confirm(self,'Cambiar solución',f'La nueva solución no admite {len(lost)} respuestas u originales de preguntas anuladas. Se conservarán todas las compatibles. ¿Continuar?'): return False
+        try: self.commit_form()
+        except ValueError as e: self.notice.setText(str(e)); return False
+        old=self.config
+        previous_name=next((p['config']['name'] for i,_,p in self._template_items if i==self.template_id),None)
+        custom=old.name not in (ExamConfig().name,previous_name)
+        name=old.name if custom else c.name
+        # The user's scoring configuration is independent of the chosen key.
+        # On the first selection preserve the saved solution's scoring defaults,
+        # unless the user already changed those fields. Switching a loaded
+        # solution must preserve the current exam's scoring settings.
+        default=ExamConfig()
+        scoring={k:getattr(old,k) for k in ('penalty','maximum','floor_zero') if self.key_source or getattr(old,k)!=getattr(default,k)}
+        c=replace(c,name=name,**scoring)
+        was_corrected=self.result is not None
+        answers=[]; originals={}; documents={}
+        for i in range(c.size):
+            v,original,doc=old_values.get(c.number(i),('',None,None))
+            answers.append(v if v in valid else '')
+            if v=='X' and original is not None and original in valid: originals[str(i)]=original
+            if doc and answers[-1]: documents[str(i)]=doc
+        self.template_id=tid; self.document_ref=d.get('document_ref'); self.config=c; self.key=k; self.key_source=d.get('key_source') or 'Solución guardada'; self.answers=answers; self.annul_originals=originals
+        if documents: self.optical_cache['text_documents']=documents
+        else: self.optical_cache.pop('text_documents',None)
+        self.result=evaluate(c,k,answers) if was_corrected and all(answers) else None
+        self.cursor=0; self.form_override=None; self.expected_counts=(c.questions,c.reserves)
+        self._updating_form=True
+        try:
+            self.question_count.setValue(c.questions); self.reserve_count.setValue(c.reserves)
+            self.name.setText(c.name); self.penalty.setCurrentText(c.penalty); self.maximum.setText(c.maximum); self.floor.setChecked(c.floor_zero)
+        finally: self._updating_form=False
         self.key_summary.setText(self.key_summary_text()); self.key_summary.show()
         self.persist(True)
-        if not self.persist_failed: self.notice.setText('Solución cargada')
         self.update_template_action(); return True
 
     def clear_template(self):
-        # Deselect a merely highlighted template without touching an unrelated imported key.
-        if self.templates_combo.currentData() != self.template_id and self.templates_combo.currentData() is not None:
-            self.templates_combo.setCurrentIndex(max(0,self.templates_combo.findData(self.template_id))); self.update_template_action(); return True
         if self.template_id is None and not self.key_source:
             self.templates_combo.setCurrentIndex(0); self.update_template_action(); return True
-        if self.template_id is None and self.templates_combo.currentData() is not None:
-            self.templates_combo.setCurrentIndex(0); self.update_template_action(); return True
-        # Older versions did not retain the template ID; allow explicitly clearing their key too.
-        if not confirm(self,'Quitar solución','Se quitará el solucionario actual y las respuestas del borrador. Los simulacros y soluciones guardadas no se borrarán. ¿Continuar?'):
-            idx=self.templates_combo.findData(self.template_id)
-            if idx>=0: self.templates_combo.setCurrentIndex(idx)
+        if not confirm(self,'Quitar solución','Se quitará el solucionario de este simulacro. Se conservarán el nombre, las respuestas, las imágenes y los enunciados. ¿Continuar?'):
+            self.templates_combo.setCurrentIndex(max(0,self.templates_combo.findData(self.template_id)))
             return False
-        self.form_override=self.form_data()
-        self.expected_counts=None
-        self.config=replace(self.config,questions=ExamConfig().questions,reserves=ExamConfig().reserves,options=ExamConfig().options)
-        self.key=['']*self.config.size; self.answers=['']*self.config.size; self.annul_originals={}
-        self.key_source=''; self.document_ref=None; self.template_id=None; self.result=None; self.cursor=0
-        self.optical_cache.clear(); self.attempt_id=None; self.saved_snapshot=None
-        self.templates_combo.setCurrentIndex(0); self.update_template_action(); self.key_summary.hide(); self.persist(True)
-        return True
+        self.key=['']*self.config.size
+        self.key_source=''; self.document_ref=None; self.template_id=None; self.result=None
+        self.templates_combo.setCurrentIndex(0); self.update_template_action(); self.key_summary.hide()
+        return self.persist(True)
 
     def remove_template(self):
         tid=self.templates_combo.currentData()
@@ -340,16 +389,15 @@ class ManualPage(QWidget):
         except Exception as e: QMessageBox.warning(self,'No se pudo eliminar',str(e))
 
     def reset(self):
-        if not confirm(self,'Nuevo simulacro','Se borrará el borrador actual y sus cambios no guardados. Las soluciones y los simulacros guardados se conservarán. ¿Continuar?'): return
+        if not confirm(self,'Nuevo simulacro','Se iniciará un simulacro nuevo. El progreso actual, las soluciones y los simulacros guardados se conservarán. ¿Continuar?'): return
+        if self.active() and not self.persist(True): return
         self.start_new()
 
     def apply_config(self,checked=False,*,target=1):
-        try: c=replace(self.config,name=self.name.text().strip(),penalty=self.penalty.currentText().strip().replace(',','.'),maximum=self.maximum.text().strip().replace(',','.'),floor_zero=self.floor.isChecked())
+        try: self.commit_form()
         except ValueError as e: QMessageBox.warning(self,'Revisa la configuración',str(e)); return
-        counts=(self.question_count.value(),self.reserve_count.value())
-        self.expected_counts=counts
-        if c!=self.config or (self.expected_counts is not None and self.expected_counts!=(c.questions,c.reserves)): self.result=None
-        self.config=c; self.form_override=None; self.open_stage(target)
+        if not self.persist(): return
+        self.open_stage(target)
 
     def show_questions(self):
         from .questionnaire_ui import build_stage
@@ -443,21 +491,35 @@ class ManualPage(QWidget):
         if expected!=(c.questions,c.reserves):
             q,r=expected
             if not confirm(self,'Revisar cantidades',f'Configuración: {q} preguntas y {r} reservas. Solucionario: {c.questions} preguntas y {c.reserves} reservas. ¿Importar igualmente?'): return
-        changed=(c.questions,c.reserves,c.options)!=(self.config.questions,self.config.reserves,self.config.options)
-        if any(self.answers) and (changed or imported.key!=self.key):
-            if not confirm(self,'Sustituir solucionario','Se borrarán tus respuestas actuales para evitar mezclarlas con otro examen. ¿Continuar?'): return
+        valid=(*c.letters,'-','X','')
+        numbers={c.number(i) for i in range(c.size)}
+        lost=[self.config.number(i) for i,v in enumerate(self.answers) if v and (self.config.number(i) not in numbers or v not in valid or self.annul_originals.get(str(i),'') not in valid)]
+        if lost and not confirm(self,'Sustituir solucionario',f'La nueva solución no admite {len(lost)} respuestas u originales de preguntas anuladas. Se conservarán todas las compatibles. ¿Continuar?'): return
         try: ref=self.storage.archive_solution_document(name,data) if data is not None else None
         except Exception as e: QMessageBox.warning(self,'No se pudo conservar el documento',str(e)); return
-        if changed or (any(self.answers) and imported.key!=self.key): self.answers=['']*c.size; self.annul_originals={}
         self.expected_counts=expected
         self.install_key(imported,name,c.options,document_ref=ref,preserve_expected=True)
     def install_key(self,imported,name,options,document_ref=None,preserve_expected=False):
-        # Internal operation, after preview/confirmation.
-        c=replace(self.config,questions=len(imported.ordinary),reserves=len(imported.reserves),options=options)
-        if c.size!=len(self.answers): self.answers=['']*c.size; self.annul_originals={}
-        if c.size!=self.config.size or (c.questions,c.reserves,c.options)!=(self.config.questions,self.config.reserves,self.config.options) or list(imported.key)!=list(self.key): self.optical_cache.clear()
+        # Internal operation, after preview/confirmation. Preserve compatible
+        # answers and their attachments by ordinary/reserve number.
+        old=self.config
+        c=replace(old,questions=len(imported.ordinary),reserves=len(imported.reserves),options=options)
+        values={old.number(i):(v,self.annul_originals.get(str(i)),self.optical_cache.get('text_documents',{}).get(str(i))) for i,v in enumerate(self.answers)}
+        valid=(*c.letters,'-','X','')
+        answers=[]; originals={}; documents={}
+        for i in range(c.size):
+            v,original,doc=values.get(c.number(i),('',None,None))
+            answers.append(v if v in valid else '')
+            if v=='X' and original is not None and original in valid: originals[str(i)]=original
+            if doc and answers[-1]: documents[str(i)]=doc
+        self.answers=answers; self.annul_originals=originals
+        if documents: self.optical_cache['text_documents']=documents
+        else: self.optical_cache.pop('text_documents',None)
         if not preserve_expected: self.expected_counts=(c.questions,c.reserves)
-        self.template_id=None; self.document_ref=document_ref; self.config=c; self.key=imported.key; self.key_source=name; self.result=None; self.move_stage(1)
+        was_corrected=self.result is not None
+        self.template_id=None; self.document_ref=document_ref; self.config=c; self.key=list(imported.key); self.key_source=name
+        self.result=evaluate(c,self.key,answers) if was_corrected and all(answers) else None
+        self.move_stage(1)
     def show_answers(self):
         if self.mode=='manual': self.show_entry(False); return
         from .omr_ui import OpticalPage
@@ -475,7 +537,7 @@ class ManualPage(QWidget):
         correct=compact_btn('Corregir examen',self.correct_optical,True); correct.setFixedWidth(174); actions.addWidget(correct,0,ALIGN.AlignVCenter); actions.addStretch(); self.body.addWidget(bar)
     def correct_optical(self): self.open_stage(3)
     def optical_changed(self):
-        self.result=None; self.persist()
+        self.result=evaluate(self.config,self.key,self.answers) if self.result is not None and all(self.key) and all(self.answers) else None; self.persist()
 
     def show_entry(self,is_key):
         self.is_key=is_key; self.values=self.key if is_key else self.answers
@@ -522,7 +584,7 @@ class ManualPage(QWidget):
     def focus_entry(self):
         if self.stage in (1,2) and not (self.stage==2 and self.mode=='automatic') and (self.stage==2 or self.key_source) and self.isVisible(): self.grid_rows[self.cursor%16][1].setFocus()
 
-    def select(self,i): self.cursor=max(0,min(i,self.config.size-1)); self.refresh_entries()
+    def select(self,i): self.cursor=max(0,min(i,self.config.size-1)); self.persist(); self.refresh_entries()
     def select_slot(self,j): self.select((self.cursor//16)*16+j)
     def change_page(self,d):
         target=((self.cursor//16)+d)*16
@@ -531,10 +593,12 @@ class ManualPage(QWidget):
     def clear_slot(self,j): self.clear((self.cursor//16)*16+j)
     def choose(self,i,v):
         if not 0<=i<self.config.size: return
+        was_corrected=self.result is not None
         self.result=None
         if self.is_key: self.values[i]=v
         elif v=='X' and self.answers[i]=='X' and restore_answer(self.answers,self.annul_originals,i): pass
         else: change_answer(self.answers,self.annul_originals,i,v)
+        if was_corrected and all(self.key) and all(self.answers): self.result=evaluate(self.config,self.key,self.answers)
         self.cursor=min(i+1,self.config.size-1); self.persist(); self.refresh_entries()
     def clear(self,i):
         if not 0<=i<self.config.size: return
@@ -589,7 +653,6 @@ class ManualPage(QWidget):
         t=panel(self.body); t.addWidget(label('Detalle de preguntas','tileTitle')); self.filter=SafeComboBox(); self.filter.addItems(['Todas','Aciertos','Errores','En blanco','Anuladas','Reservas']); t.addWidget(self.filter)
         self.table=QTableWidget(0,5); self.table.setHorizontalHeaderLabels(['Pregunta','Solución','Tu respuesta','Resultado','Sustituye a']); self.table.verticalHeader().hide(); self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows); self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); self.table.setMinimumHeight(270); self.table.setAlternatingRowColors(True); t.addWidget(self.table); self.filter.currentIndexChanged.connect(self.populate_table); self.populate_table()
         row=QHBoxLayout(); row.addWidget(btn('‹ Editar respuestas',lambda:self.move_stage(2))); row.addWidget(btn('Editar soluciones',lambda:self.move_stage(1))); row.addWidget(btn('Anular / restaurar pregunta',self.toggle_result_annulment,'softAction')); row.addStretch(); row.addWidget(btn('Nuevo simulacro',self.reset,'primary')); t.addLayout(row)
-        t.addWidget(label('Pulsa Guardar progreso para conservar este resultado en Mis simulacros.','muted',True))
 
     def toggle_result_annulment(self):
         row=self.table.currentRow(); item=self.table.item(row,0) if row>=0 else None

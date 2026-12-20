@@ -10,6 +10,10 @@ import numpy as np
 from PIL import Image, ImageOps
 import pypdfium2 as pdfium
 
+# Bound native worker pools once, before any optical worker starts.
+# Repeated imports must not multiply OpenCV's large scratch buffers.
+cv.setNumThreads(max(1,min(4,cv.getNumThreads())))
+
 WIDTH, HEIGHT = 1190,1684
 EXTENSIONS=('.pdf','.jpg','.jpeg','.png')
 RESPONSE_EXTENSIONS=(*EXTENSIONS,'.docx')
@@ -936,6 +940,80 @@ def scan_repeated_rows(im, positions, extended=True):
         marks.append(m)
     return marks
 
+def paper_balance(im):
+    paper=cv.GaussianBlur(cv.morphologyEx(im,cv.MORPH_CLOSE,np.ones((41,41),np.uint8)),(31,31),0)
+    return np.clip(im.astype(np.float32)*235/np.maximum(paper.astype(np.float32),60),0,255).astype(np.uint8)
+
+
+def scan_legacy_photo(im, positions):
+    """Correct local paper colour without ever turning ambiguous ink into a blank.
+    The printed outline/letter contributes a baseline, independently per option.
+    Keep the original image and all review geometry unchanged.
+    """
+    paper=cv.GaussianBlur(cv.morphologyEx(im,cv.MORPH_CLOSE,np.ones((41,41),np.uint8)),(31,31),0)
+    # Clean scans need no correction (preserves the well-tested path).
+    cast=np.percentile(np.ptp(paper.astype(np.int16),axis=2),75)
+    clean=cast<7 and np.median(paper)>225
+    bal=im if clean else np.clip(im.astype(np.float32)*235/np.maximum(paper.astype(np.float32),60),0,255).astype(np.uint8)
+    marks=scan_repeated_rows(bal,positions)
+    gray=cv.cvtColor(bal,cv.COLOR_RGB2GRAY)
+    a=bal.astype(np.int16); R,G,B=a.transpose(2,0,1)
+    density=[]; neutral=[]; red=[]; print_delta=[]; ink_value=[]
+    for _,row in positions:
+        row=np.asarray(row); rad=max(3,round(np.linalg.norm(row[-1]-row[0])*.13))
+        ds=[]; ns=[]; rs=[]; pd=[]; vv=[]
+        for x,y in row:
+            x,y=int(round(x)),int(round(y)); sl=np.s_[max(0,y-rad):y+rad+1,max(0,x-rad):x+rad+1]
+            dark=gray[sl]<145
+            ds.append(float(dark.mean()))
+            ns.append(float((dark & (B[sl]-R[sl]>=-7) & (B[sl]-G[sl]>=2)).mean()))
+            rs.append(float((dark & (R[sl]-B[sl]>22) & (R[sl]-G[sl]>22)).mean()))
+            # Median chromaticity of dark pixels, independent of how many there are.
+            pd.append(float(np.median((R[sl]-B[sl])[dark])) if dark.any() else 0.)
+            vv.append(float(np.median(gray[sl][dark])) if dark.any() else 235.)
+        density.append(ds); neutral.append(ns); red.append(rs); print_delta.append(pd); ink_value.append(vv)
+    base=np.percentile(density,20,axis=0)
+    neutral_base=np.percentile(neutral,20,axis=0)
+    red_base=np.percentile(red,20,axis=0)
+    out=[]
+    for mark,d,n,r,pd,vv in zip(marks,density,neutral,red,print_delta,ink_value):
+        if 'Posible anulada' in mark.status:
+            out.append(mark); continue
+        scores=np.asarray(mark.scores); biggest=np.argsort(scores)[-2:]
+        # Two actual blue marks, including a filled cancellation, require review.
+        if scores[biggest[0]]>=max(15,.16*scores[biggest[1]]) and scores[biggest[1]]>=18:
+            out.append(replace(mark,suggestion='',status='Tinta dudosa · varias marcas azules · revisar')); continue
+        extra=np.asarray(d)-base
+        nr=np.asarray(n)-neutral_base
+        rr=np.asarray(r)-red_base
+        # A filled cancellation may dominate the blue mask and suppress a
+        # weaker cross. The independent dark chromaticity check still sees it.
+        if mark.suggestion:
+            chosen='ABC'.index(mark.suggestion)
+            if any(k!=chosen and n[k]>=.20 and nr[k]>.15 and extra[k]>.10 and r[k]<.15 for k in range(3)):
+                out.append(replace(mark,suggestion='',status='Tinta dudosa · varias marcas azules · revisar')); continue
+        if not mark.suggestion:
+            order=np.argsort(nr)
+            # A desaturated blue pen can be darker than the printed magenta
+            # lettering even when the absolute blue threshold is not met.
+            j=int(order[-1])
+            other=[k for k in range(3) if k!=j and r[k]<.20]
+            contrast=bool(other) and all(vv[k]-vv[j]>11 or d[k]<.10 for k in other)
+            hue=bool(other) and all(pd[k]-pd[j]>=3 or d[k]<.08 for k in other)
+            # Only trust the weak absolute blue when three independent signals
+            # agree: relative hue, darkness and additional ink in the option.
+            if not clean and n[j]>=.17 and nr[j]>.10 and nr[j]-nr[order[-2]]>.09 and rr[j]<.11 and contrast and hue and all(d[j]-d[k]>.065 for k in other):
+                mark=replace(mark,suggestion='ABC'[j],status='Azul detectado · contraste local')
+            elif nr[j]>.12 and nr[j]-nr[order[-2]]>.10 and extra[j]>.12 and rr[j]<.11:
+                mark=replace(mark,suggestion='ABC'[j],status='Azul débil: revisar')
+            elif np.max(extra)>.11 or np.max(rr)>.10 or np.max(nr)>.09 or (not clean and max(d)>.16 and (max(d)-min(d)>.10)):
+                mark=replace(mark,suggestion='',status='Tinta dudosa · posible marca tenue o corrección · revisar')
+        if mark.suggestion and np.max(rr)>.16 and 'rojo' not in mark.status:
+            mark=replace(mark,status=mark.status+' · posible rojo')
+        out.append(mark)
+    return out
+
+
 def verify_numbered_rows(im, marks, square_grid=False):
     """Never accept a dark printed header as an answer or a broken column.
     For the recognizable four-column 30-row family, require full columns and
@@ -994,9 +1072,34 @@ def _automatic_page(im, questions, reserves=0, options=3, previous=None, progres
             try:
                 positions=repeated_circle_rows(candidate)
                 report(.60,"Interpretando marcas")
-                marks=scan_repeated_rows(candidate,positions)
-                return candidate,verify_numbered_rows(candidate,marks)
+                marks=scan_legacy_photo(candidate,positions)
+                try: verified=verify_numbered_rows(candidate,marks)
+                except ValueError:
+                    # Try the independently anchored detector first: a genuine
+                    # row may be lost to perspective rather than just shadow.
+                    from .legacy_lattice import main_positions
+                    try:
+                        alternative=main_positions(candidate)
+                        return candidate,scan_legacy_photo(candidate,alternative)
+                    except (ValueError,cv.error,IndexError):
+                        # Uneven lighting alone can make a row look uniformly
+                        # dark once the complete lattice has been found.
+                        verified=verify_numbered_rows(paper_balance(candidate),marks)
+                return candidate,verified
             except ValueError as e: errors.append(str(e))
+    if options<=3 and questions<=120:
+        from .legacy_lattice import main_positions,reserve_positions
+        for detector in (main_positions,reserve_positions):
+            for candidate in (raw,aligned):
+                try:
+                    positions=detector(candidate)
+                    report(.60,"Interpretando marcas")
+                    marks=scan_legacy_photo(candidate,positions)
+                    # main_positions independently verifies four full columns,
+                    # their own headings, pitch and every sequence endpoint.
+                    # Do not impose the old horizontal-only header heuristic.
+                    return candidate,marks
+                except (ValueError,cv.error,IndexError) as e: errors.append(str(e))
     for candidate in (aligned,raw):
         try:
             slot=identify(candidate)
@@ -1027,17 +1130,40 @@ def _automatic_page(im, questions, reserves=0, options=3, previous=None, progres
 
 
 def automatic_page(im, questions, reserves=0, options=3, previous=None, progress=None, verify_ocr=False):
-    canvas,marks=_automatic_page(im,questions,reserves,options,previous,progress)
+    # EXIF may be absent or a phone may supply a sideways pixel array.
+    # Work on an independent upright candidate, without changing the saved original.
+    candidates=(cv.rotate(im,cv.ROTATE_90_CLOCKWISE),cv.rotate(im,cv.ROTATE_90_COUNTERCLOCKWISE),im) if im.shape[1]>im.shape[0]*1.12 else (im,)
+    error=None
+    for candidate in candidates:
+        try:
+            canvas,marks=_automatic_page(candidate,questions,reserves,options,previous,progress)
+            break
+        except ValueError as exc: error=exc
+    else: raise error
     if not verify_ocr: return canvas,marks
     if progress: progress(.78,'Comprobando numeración impresa')
     from .number_ocr import verify
+    def check(view,rows):
+        checked,_,_,conflicts=verify(view,rows)
+        if conflicts: raise ValueError('El OCR detecta una posible discontinuidad de numeración en el bloque '+', '.join(conflicts)+'. No se aplicará una lectura dudosa.')
+        return checked
     try:
-        checked,_,_,conflicts=verify(canvas,marks)
-    except (RuntimeError,OSError,subprocess.TimeoutExpired) as e:
+        return canvas,check(canvas,marks)
+    except (RuntimeError,OSError,subprocess.TimeoutExpired):
         # A local engine failure never masquerades as OCR verification.
         return canvas,[replace(m,number_check='unavailable') for m in marks]
-    if conflicts: raise ValueError('El OCR detecta una posible discontinuidad de numeración en el bloque '+', '.join(conflicts)+'. No se aplicará una lectura dudosa.')
-    return canvas,checked
+    except ValueError as original:
+        if options<=3 and questions<=120 and len(marks) in (9,120):
+            from .legacy_lattice import main_positions,reserve_positions
+            detector=main_positions if len(marks)==120 else reserve_positions
+            for view in (canvas,original_canvas(candidate)[0],align(candidate)):
+                try:
+                    positions=detector(view); alternative=scan_legacy_photo(view,positions)
+                    checked=check(view,alternative)
+                    if [m.number for m in checked]==[n for n,_ in positions]:
+                        return view,checked
+                except (ValueError,cv.error,IndexError,RuntimeError,OSError,subprocess.TimeoutExpired): pass
+        raise original
 
 
 def guided_block(im, points, rows, options, start):

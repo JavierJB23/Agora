@@ -118,10 +118,13 @@ class UITests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             s=Storage(d); w=MainWindow(s); w.show(); w.go('manual'); m=w.manual
             m.name.setText('Parcial'); m.apply_config(); m.install_key(ImportedKey(('A','B'),()),'prueba.pdf',3); m.next_entry(); m.choose(0,'A')
-            self.assertTrue(m.dirty()); self.assertTrue(m.save_progress()); self.assertFalse(m.dirty()); aid=m.attempt_id
-            m.choose(1,'C'); self.assertTrue(m.dirty()); self.assertTrue(m.start_new()); self.assertFalse(m.active()); self.assertEqual(len(s.attempts()),1)
-            self.assertTrue(m.open_saved(aid)); self.assertEqual(m.answers,['A','']); self.assertFalse(m.dirty())
+            self.assertFalse(m.dirty()); self.assertTrue(m.save_progress()); self.assertFalse(m.dirty()); aid=m.attempt_id
+            m.choose(1,'C'); self.assertFalse(m.dirty()); self.assertTrue(m.start_new()); self.assertFalse(m.active()); self.assertEqual(len(s.attempts()),1)
+            self.assertTrue(m.open_saved(aid)); self.assertEqual(m.answers,['A','C']); self.assertFalse(m.dirty())
             m.choose(1,'B'); m.next_entry(); self.assertTrue(m.save_progress()); self.assertEqual(len(s.attempts()),1); self.assertEqual(s.load_attempt(aid)['stage'],3)
+            m.move_stage(0); m.name.setText('Renombrado'); self.assertTrue(s.load_attempt(aid)['corrected']); self.assertEqual(s.load_attempt(aid)['answers'],['A','B']); self.assertEqual(s.load_attempt(aid)['config']['name'],'Renombrado')
+            from agora.progress import completed_attempts
+            self.assertEqual(len(completed_attempts(s.attempts())),1); self.assertTrue(ORIGINAL_LEAVE(m)); self.assertTrue(m.open_saved(aid)); self.assertEqual(m.result.grade,10)
             w.go('history'); self.assertGreater(w.history_layout.count(),0); w.close(); w.deleteLater(); self.app.processEvents()
     def test_import_source_tiles_and_mobile_page(self):
         from unittest.mock import patch
@@ -135,26 +138,17 @@ class UITests(unittest.TestCase):
                 self.assertIs(dlg.stack.currentWidget(),dlg.mobile_page); self.assertFalse(dlg.qr.pixmap().isNull()); self.assertTrue(dlg.address.isHidden()); self.assertFalse(dlg.source.isVisible())
             finally: dlg.cleanup(); dlg.deleteLater(); w.close(); w.deleteLater(); self.app.processEvents()
 
-    def test_exit_and_reentry_dialogs(self):
-        from PySide6.QtCore import QTimer
-        from PySide6.QtWidgets import QMessageBox
-        # Exercise original dialogs, not the bypass used by the older tests.
+    def test_exit_and_reentry_autosave(self):
+        from unittest.mock import patch
         with tempfile.TemporaryDirectory() as d:
             w=MainWindow(Storage(d)); w.show(); w.go('manual'); m=w.manual
-            m.name.setText('Sin guardar')
-            def click(text):
-                def callback():
-                    dlg=self.app.activeModalWidget()
-                    if isinstance(dlg,QMessageBox):
-                        for b in dlg.buttons():
-                            if b.text()==text: b.click(); return
-                        dlg.reject()
-                QTimer.singleShot(0,callback)
-            click('Cancelar'); self.assertFalse(ORIGINAL_LEAVE(m))
-            click('Salir sin guardar'); self.assertTrue(ORIGINAL_LEAVE(m)); self.assertIsNone(w.storage.load_draft()); self.assertFalse(m.active())
-            self.assertTrue(ORIGINAL_ENTER(m)); self.assertFalse(m.active()); self.assertIsNone(w.storage.load_draft())
-            m.name.setText('Guardar al salir'); click('Guardar y salir'); self.assertTrue(ORIGINAL_LEAVE(m)); self.assertIsNone(w.storage.load_draft()); aid=w.storage.attempts()[0][0]
-            self.assertTrue(ORIGINAL_ENTER(m)); self.assertFalse(m.active()); self.assertTrue(m.open_saved(aid)); self.assertEqual(m.name.text(),'Guardar al salir')
+            m.name.setText('Guardado automáticamente'); aid=m.attempt_id
+            self.assertTrue(ORIGINAL_LEAVE(m)); self.assertIsNone(w.storage.load_draft()); self.assertFalse(m.active())
+            self.assertTrue(ORIGINAL_ENTER(m)); self.assertFalse(m.active()); self.assertTrue(m.open_saved(aid))
+            self.assertEqual(m.name.text(),'Guardado automáticamente')
+            with patch.object(w.storage,'save_attempt',side_effect=OSError('disco')),patch('agora.manual.QMessageBox.warning'):
+                m.name.setText('Cambio pendiente'); self.assertFalse(ORIGINAL_LEAVE(m)); self.assertEqual(m.name.text(),'Cambio pendiente')
+            self.assertTrue(ORIGINAL_LEAVE(m)); self.assertEqual(w.storage.load_attempt(aid)['config']['name'],'Cambio pendiente')
             w.close(); w.deleteLater(); self.app.processEvents()
 
     def test_config_structure_and_import(self):
@@ -193,7 +187,8 @@ class UITests(unittest.TestCase):
             m.reader.install(1,res,res,omr.scan(res,1)); m.reader.install(0,im,im,omr.scan(im,0)); m.optical_changed()
             self.assertEqual(m.answers,['A','B','C']); self.assertIsNone(s.load_draft()); self.assertEqual(s.load_draft('automatic')['answers'],['A','B','C'])
             with patch('agora.manual.confirm',return_value=True): m.correct_optical()
-            self.assertEqual(m.stage,3); self.assertEqual(m.result.correct,2); self.assertEqual(m.result.reserve_used,0); self.assertTrue(m.save_progress()); aid=m.attempt_id
+            self.assertEqual(m.stage,3); self.assertEqual(m.result.correct,2); self.assertEqual(m.result.reserve_used,0); aid=m.attempt_id
+            m.move_stage(0); m.name.setText('Automático renombrado'); self.assertEqual(s.load_attempt(aid)['config']['name'],'Automático renombrado'); self.assertTrue(s.load_attempt(aid)['corrected']); self.assertEqual(len(s.load_attempt(aid)['optical_pages']),2)
             w.go('history'); from PySide6.QtWidgets import QLabel
             self.assertTrue(any(x.text()=='· Corrección automática' for x in w.history_panel.findChildren(QLabel,'historyMode'))); m.start_new(); w.open_history(aid); self.assertIs(w.stack.currentWidget(),w.pages['automatic']); self.assertEqual(m.result.correct,2)
             w.close(); w.deleteLater(); self.app.processEvents()
@@ -203,16 +198,21 @@ class UITests(unittest.TestCase):
         from dataclasses import asdict
         from agora.grading import ExamConfig
         with tempfile.TemporaryDirectory() as d:
-            s=Storage(d); s.save_template('Primera',{'config':asdict(ExamConfig(name='Primera',questions=2,reserves=0)),'key':['A','B']}); s.save_template('Segunda',{'config':asdict(ExamConfig(name='Segunda',questions=3,reserves=0)),'key':['C','B','A']})
+            s=Storage(d)
+            for name,key in [('Primera',['A','B']),('Segunda',['C','B','A']),('Tercera',['C'])]:
+                s.save_template(name,{'config':asdict(ExamConfig(name=name,questions=len(key),reserves=0)),'key':key})
             w=MainWindow(s); w.show(); w.go('manual'); m=w.manual
-            m.templates_combo.setCurrentIndex(m.templates_combo.findText('Primera')); m.templates_combo.activated.emit(m.templates_combo.currentIndex()); self.assertEqual(m.key,['A','B']); self.assertEqual(m.stage,0)
-            m.name.setText('En curso'); before=m.payload(True)
-            m.templates_combo.setCurrentIndex(m.templates_combo.findText('Segunda')); m.templates_combo.activated.emit(m.templates_combo.currentIndex())
+            def pick(name):
+                m.templates_combo.setCurrentIndex(m.templates_combo.findText(name)); m.templates_combo.activated.emit(m.templates_combo.currentIndex())
+            pick('Primera'); self.assertEqual(m.key,['A','B'])
+            m.name.setText('En curso'); m.apply_config(target=2); m.choose(0,'A'); m.choose(1,'B'); m.next_entry(); aid=m.attempt_id
+            m.move_stage(0); pick('Segunda'); self.assertEqual(m.key,['C','B','A']); self.assertEqual(m.answers,['A','B','']); self.assertEqual(m.name.text(),'En curso'); self.assertEqual(m.attempt_id,aid)
+            before=m.payload(True)
+            with patch('agora.manual.confirm',return_value=False): pick('Tercera')
             self.assertEqual(m.payload(True),before); self.assertEqual(m.templates_combo.currentText(),'Segunda')
-            with patch('agora.manual.confirm',return_value=False): self.assertFalse(m.load_template())
-            self.assertEqual(m.payload(True),before)
-            with patch('agora.manual.confirm',return_value=True): self.assertTrue(m.load_template())
-            self.assertEqual(m.key,['C','B','A']); self.assertEqual(m.answers,['','','']); self.assertEqual(m.name.text(),'Segunda')
+            self.assertEqual(s.load_attempt(aid)['answers'],['A','B',''])
+            with patch('agora.manual.confirm',return_value=True): pick('Tercera')
+            self.assertEqual(m.answers,['A']); self.assertEqual(m.attempt_id,aid); self.assertEqual(len(s.attempts()),1)
             w.close(); w.deleteLater(); self.app.processEvents()
 
     def test_clear_template_and_pending_number(self):
@@ -227,7 +227,7 @@ class UITests(unittest.TestCase):
             with patch('agora.manual.confirm',return_value=False): self.assertFalse(m.clear_template())
             self.assertEqual(m.key,['A','B','C'])
             with patch('agora.manual.confirm',return_value=True): self.assertTrue(m.clear_template())
-            self.assertEqual(m.templates_combo.currentIndex(),0); self.assertFalse(m.key_source); self.assertFalse(any(m.answers)); self.assertEqual(s.load_attempt(aid)['answers'],['A','','-']); self.assertEqual(len(s.templates()),1)
+            self.assertEqual(m.templates_combo.currentIndex(),0); self.assertFalse(m.key_source); self.assertEqual(m.answers,['A','','-']); self.assertEqual(s.load_attempt(aid)['answers'],['A','','-']); self.assertEqual(len(s.templates()),1)
             w.close(); w.deleteLater(); self.app.processEvents()
 
     def test_optical_reopen_images_and_review(self):
