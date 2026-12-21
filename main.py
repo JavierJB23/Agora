@@ -59,6 +59,25 @@ def smoke_test(report):
             marks = omr.scan(omr.align(images[0]), 0)
             if len(marks) != 120 or marks[0].suggestion != 'B':
                 raise RuntimeError('Prueba de lectura OMR incorrecta')
+            # Exercise the new independent circle detector and the WebP
+            # codec inside the packaged executable (not only the unit tests).
+            from agora.optical_consensus import reserve_positions
+            reserve_img=np.full((omr.HEIGHT,omr.WIDTH,3),235,np.uint8)
+            for col in range(3):
+                for row in range(3):
+                    y=135+row*32+col*4
+                    for j in range(3):
+                        x=200+col*325+j*32
+                        cv.circle(reserve_img,(x,y),10,(110,45,68),2)
+                        cv.putText(reserve_img,'ABC'[j],(x-4,y+4),cv.FONT_HERSHEY_SIMPLEX,.32,(110,45,68),1,cv.LINE_AA)
+                        if j==col and row!=2:
+                            cv.line(reserve_img,(x-6,y-6),(x+6,y+6),(15,30,125),3)
+                            cv.line(reserve_img,(x-6,y+6),(x+6,y-6),(15,30,125),3)
+            webp=BytesIO(); Image.fromarray(reserve_img).save(webp,format='WEBP',lossless=True)
+            reserve_img=omr.decode('reservas.webp',webp.getvalue())[0]
+            detected=reserve_positions(reserve_img)
+            if [n for n,_ in detected]!=[f'R{i}' for i in range(1,10)]:
+                raise RuntimeError('Prueba del nuevo lector de círculos incorrecta')
             # Verify actual bundled semantic inference before publishing the EXE.
             from agora.semantic_recovery import Encoder
             vectors=Encoder().encode(['El corazón bombea sangre.','El músculo cardíaco impulsa sangre.','Saturno orbita el Sol.'])
@@ -134,7 +153,7 @@ def smoke_test(report):
             w.go('home')
             w.close()
             app.processEvents()
-        report.write_text('OK\nNumPy '+np.__version__+'\nOpenCV '+cv.__version__+'\nQt, ventana, OMR círculos y cuadrados, OCR local, PNG y PDF: OK\n', encoding='utf-8')
+        report.write_text('OK\nNumPy '+np.__version__+'\nOpenCV '+cv.__version__+'\nQt, ventana, OMR círculos y cuadrados, OCR local, PNG, WebP y PDF, detector alternativo: OK\n', encoding='utf-8')
         return 0
     except Exception:
         report.write_text(traceback.format_exc(), encoding='utf-8')

@@ -2,6 +2,8 @@
 from PySide6.QtCore import Qt, QRectF, QPointF, QTimer, QVariantAnimation, QEasingCurve, QAbstractAnimation, QEventLoop
 from PySide6.QtGui import QPainter, QColor, QPen, QFont, QPainterPath
 from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QGridLayout,QFrame,QLabel,QPushButton,QLineEdit,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QSizePolicy,QApplication,QInputDialog,QMessageBox,QTextBrowser,QScrollArea,QProgressBar,QButtonGroup)
+from .controls import order_combo
+from .list_order import sort_records
 from .controls import SafeComboBox
 from .review import item_for, items_for, question_html
 from .grading import format_number
@@ -166,12 +168,12 @@ class TopicSection(QWidget):
 
 class ReviewPage(QWidget):
     def __init__(self,window):
-        super().__init__(); self.window_ref=window; self.storage=window.storage; self.root=QVBoxLayout(self); self.root.setContentsMargins(0,0,0,0); self.root.setSpacing(14); self.selected=None; self.last_query=''; self.view='exam'; self.topic_query=''; self.expanded=set()
+        super().__init__(); self.window_ref=window; self.storage=window.storage; self.root=QVBoxLayout(self); self.root.setContentsMargins(0,0,0,0); self.root.setSpacing(14); self.selected=None; self.last_query=''; self.view='exam'; self.topic_query=''; self.expanded=set(); self.orders={'exam':'new','topic':'number'}
         self.build_list()
     def build_list(self):
         self.selected=None; clear(self.root); self.root.addWidget(action('‹ Volver al inicio',lambda:self.window_ref.go('home')),0,ALIGN.AlignLeft); self.root.addWidget(text('Repasar respuestas','heading'))
         nav=QHBoxLayout(); nav.addWidget(action('Por simulacro',lambda:self.switch('exam'),'primary' if self.view=='exam' else 'softAction')); nav.addWidget(action('Por temas',lambda:self.switch('topic'),'primary' if self.view=='topic' else 'softAction')); self.root.addLayout(nav)
-        self.search=search('Buscar simulacro…' if self.view=='exam' else 'Buscar tema por número o nombre…',self.refresh_list); self.root.addWidget(self.search)
+        self.search=search('Buscar simulacro…' if self.view=='exam' else 'Buscar tema por número o nombre…',self.refresh_list); bar=QHBoxLayout(); bar.addWidget(self.search,1); bar.addWidget(text('Ordenar por')); self.sort=order_combo(self.orders[self.view],topics=self.view=='topic',changed=self.reorder); bar.addWidget(self.sort); self.root.addLayout(bar)
         if self.view=='topic':
             h=QHBoxLayout(); self.topic_filter=SafeComboBox()
             for name,val in [('Todas',None),('Aciertos','Acierto'),('Errores','Error'),('En blanco','En blanco')]: self.topic_filter.addItem(name,val)
@@ -185,16 +187,20 @@ class ReviewPage(QWidget):
     def refresh(self):
         if self.selected is not None: self.build_list()
         else: self.refresh_list()
-    def refresh_list(self,*_):
+    def reorder(self,*_):
+        self.orders[self.view]=self.sort.currentData()
+        self.refresh_list(sort_only=True)
+    def refresh_list(self,*_,sort_only=False):
         clear(self.items)
         try: rows=completed_attempts(self.storage.attempts())
         except Exception as e: self.items.addWidget(text('No se pudieron leer los simulacros: '+str(e),'muted',True)); return
-        if self.view=='topic': self.render_topic_list(rows); return
+        if self.view=='topic': self.render_topic_list(rows,sync=not sort_only); return
         self.recovery_notice(rows)
-        query=self.search.text(); shown=[a for a in reversed(rows) if matches(query,a.config.name,'Corrección automática' if a.mode=='automatic' else 'Corrección manual',a.stamp.strftime('%d/%m/%Y'))]
+        query=self.search.text(); shown=[a for a in reversed(rows) if matches(query,a.config.name,'Corrección automática' if a.mode=='automatic' else 'Corrección manual',a.date_label)]
+        shown=sort_records(shown,self.orders['exam'],lambda a:a.config.name,lambda a:a.stamp)
         if not shown: self.items.addWidget(text('No hay simulacros finalizados que coincidan.' if query else 'Todavía no hay simulacros finalizados guardados.','muted',True))
         for a in shown:
-            p=panel(self.items); row=QHBoxLayout(); info=QVBoxLayout(); info.addWidget(text(a.config.name,'tileTitle',True)); info.addWidget(text(('Corrección automática' if a.mode=='automatic' else 'Corrección manual')+' · Nota '+format_number(a.result.grade)+' / '+format_number(a.config.maximum),'muted',True)); info.addWidget(text(a.stamp.strftime('%d/%m/%Y · %H:%M'),'muted')); row.addLayout(info,1); row.addWidget(action('Abrir',lambda checked=False,x=a:self.open_result(x),'softAction')); p.addLayout(row)
+            p=panel(self.items); row=QHBoxLayout(); info=QVBoxLayout(); info.addWidget(text(a.config.name,'tileTitle',True)); info.addWidget(text(('Corrección automática' if a.mode=='automatic' else 'Corrección manual')+' · Nota '+format_number(a.result.grade)+' / '+format_number(a.config.maximum),'muted',True)); info.addWidget(text(a.full_date_label,'muted')); row.addLayout(info,1); row.addWidget(action('Abrir',lambda checked=False,x=a:self.open_result(x),'softAction')); p.addLayout(row)
     def open_result(self,a):
         self.last_query=self.search.text(); self.selected=a.id; clear(self.root); self.root.addWidget(action('‹ Volver a Repasar respuestas',self.build_list),0,ALIGN.AlignLeft); self.root.addWidget(text('Repasar respuestas','heading')); self.metric_buttons=result_summary(self.root,self,a.config,a.result,a.originals,questions=saved_questions(self.storage,a.id)); self.root.addStretch()
 
@@ -216,12 +222,13 @@ class ReviewPage(QWidget):
         layout.addWidget(body,1)
         buttons=QHBoxLayout(); buttons.addWidget(action('Copiar diagnóstico',lambda:QApplication.clipboard().setText(body.toPlainText()),'softAction')); buttons.addStretch(); buttons.addWidget(action('Cerrar',dlg.reject,'primary')); layout.addLayout(buttons); dlg.exec()
 
-    def render_topic_list(self,attempts):
+    def render_topic_list(self,attempts,sync=True):
         from .topics import TopicLibrary
         from .topic_progress import review_groups
-        try: sync_topics_visible(self)
+        try:
+            if sync: sync_topics_visible(self)
         except Exception as e: self.items.addWidget(text('No se pudo actualizar la clasificación: '+str(e),'muted',True))
-        entries=TopicLibrary(self.storage).entries(sort='number'); groups=review_groups(attempts,self.storage.topic_links()); query=self.search.text(); mode=self.topic_filter.currentData()
+        entries=TopicLibrary(self.storage).entries(sort=self.orders['topic']); groups=review_groups(attempts,self.storage.topic_links()); query=self.search.text(); mode=self.topic_filter.currentData()
         self.recovery_notice(attempts)
         total=sum(len(v) for v in groups.values()); unknown=len(groups.get('',[]))
         self.items.addWidget(text(f'Clasificación automática por contenido y ámbito declarado · {total-unknown}/{total} preguntas evaluables vinculadas · {unknown} sin tema. Las preguntas dudosas quedan sin tema vinculado. Si falta algún tema del ámbito declarado, no se realizan asignaciones automáticas. Usa Diagnóstico de lectura si faltan asociaciones.','muted',True))
@@ -285,12 +292,11 @@ class ReviewPage(QWidget):
         topics=TopicLibrary(self.storage).entries(sort='number')
         if not topics:
             QMessageBox.information(self,'Asignar tema','Primero importa temas en Mi temario.'); return False
-        labels=[f'{i+1}. '+(f"Tema {t['number']} · " if t['number'] else '')+t['name']+(f" · {t['category']}" if t['category'] else '') for i,t in enumerate(topics)]
+        from .topic_selector import TopicSelector
         previous=self.storage.topic_links(a.id).get(a.id,{}).get(r.number,{}).get('topic_id')
-        index=next((i for i,t in enumerate(topics) if t['id']==previous),0)
-        chosen,ok=QInputDialog.getItem(self,'Asignar tema','Selecciona el tema de la pregunta '+r.number+':',labels,index,False)
-        if not ok: return False
-        try: self.storage.assign_topic(a.id,r.number,topics[labels.index(chosen)]['id'])
+        dialog=TopicSelector(self,topics,previous,question=r.number)
+        if dialog.exec()!=QDialog.DialogCode.Accepted: return False
+        try: self.storage.assign_topic(a.id,r.number,dialog.selected_id)
         except Exception as e: QMessageBox.warning(self,'No se pudo asignar el tema',str(e)); return False
         if refresh: self.refresh_list()
         return True
@@ -342,28 +348,29 @@ class ProgressPage(QWidget):
         for widget in (self.period,self.mode,self.group): filters.addWidget(widget,1); widget.currentIndexChanged.connect(self.refresh)
         self.search=search('Buscar simulacro…',self.refresh); filters.addWidget(self.search,2)
         self.topic_search=search('Buscar tema…',self.refresh); self.topic_search.hide(); filters.addWidget(self.topic_search,2); self.topic_update=action('Actualizar temas',self.update_topics,'softAction'); self.topic_update.hide(); filters.addWidget(self.topic_update); l.addLayout(filters)
+        sortbar=QHBoxLayout(); sortbar.addStretch(); sortbar.addWidget(text('Ordenar por')); self.exam_sort=order_combo(changed=lambda *_:self.refresh(sort_only=True)); self.topic_sort=order_combo('az',topics=True,changed=lambda *_:self.refresh(sort_only=True)); sortbar.addWidget(self.exam_sort); sortbar.addWidget(self.topic_sort); self.topic_sort.hide(); l.addLayout(sortbar)
         self.body=QVBoxLayout(); l.addLayout(self.body); l.addStretch()
     def switch_view(self,key):
         if key==self.view: return
         self.view=key; self.perspective_buttons[key].setChecked(True); self.refresh()
-    def refresh(self,*_):
+    def refresh(self,*_,sort_only=False):
         clear(self.body)
-        by_topic=self.view=='topic'; self.topic_search.setVisible(by_topic); self.topic_update.setVisible(by_topic); self.group.setVisible(not by_topic); self.search.setVisible(not by_topic)
+        by_topic=self.view=='topic'; self.exam_sort.setVisible(not by_topic); self.topic_sort.setVisible(by_topic); self.topic_search.setVisible(by_topic); self.topic_update.setVisible(by_topic); self.group.setVisible(not by_topic); self.search.setVisible(not by_topic)
         try:
             attempts=filter_attempts(completed_attempts(self.storage.attempts()),self.period.currentData(),self.mode.currentData(),'' if by_topic else self.search.text())
             if by_topic:
-                self.render_topics(attempts); return
+                self.render_topics(attempts,sync=not sort_only); return
         except Exception as e: self.body.addWidget(text('No se pudieron consultar los datos: '+str(e),'muted',True)); return
         s=summarize(attempts); grid=QGridLayout(); self.body.addLayout(grid)
         for i,(name,value) in enumerate([('Simulacros realizados',str(s['count'])),('Nota media / 10',format_number(s['mean'])),('Mejor nota / 10',format_number(s['best'])),('Peor nota / 10',format_number(s['worst'])),('Evolución / 10',('+' if s['delta'] is not None and s['delta']>0 else '')+format_number(s['delta']))]):
             f=QFrame(); f.setObjectName('manualMetric'); v=QVBoxLayout(f); v.addWidget(text(value,'neutral')); v.addWidget(text(name,'muted',True)); grid.addWidget(f,i//3,i%3)
-        p=panel(self.body); p.addWidget(text('Evolución de tus calificaciones','tileTitle')); p.addWidget(TrendChart(trend(attempts,self.group.currentData()))); p.addWidget(text('Notas sobre 10 · fecha del último guardado · evolución: última nota menos primera.','muted',True))
+        p=panel(self.body); p.addWidget(text('Evolución de tus calificaciones','tileTitle')); p.addWidget(TrendChart(trend(attempts,self.group.currentData()))); p.addWidget(text('Notas sobre 10 · fecha de realización (último guardado si falta la fecha) · evolución: última nota menos primera.','muted',True))
         p=panel(self.body); p.addWidget(text('Distribución de respuestas evaluables','tileTitle')); h=QHBoxLayout(); h.addWidget(Distribution(s['counts'])); legend=QVBoxLayout(); total=sum(s['counts'])
         for name,n,role,status in zip(('Aciertos','Errores','En blanco'),s['counts'],('correct','wrong','neutral'),('Acierto','Error','En blanco')): legend.addWidget(MetricButton(name+' · '+(f'{100*n/total:.1f}%'.replace('.',',') if total else '—'),n,role,lambda checked=False,t=status:QuestionReview(self,items=across_attempts(self.storage,[(a,r) for a in attempts for r in a.result.rows if r.status==t]),title={'Acierto':'Aciertos','Error':'Errores','En blanco':'En blanco'}[t]).exec()))
         h.addLayout(legend,1); p.addLayout(h)
         p=panel(self.body); p.addWidget(text('Comparativa de simulacros','tileTitle')); table=QTableWidget(len(attempts),7); table.setHorizontalHeaderLabels(['Fecha','Simulacro','Nota / 10','Aciertos','Errores','Blancos','Consultar']); table.verticalHeader().hide(); table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); table.setAlternatingRowColors(True); table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); table.horizontalHeader().setSectionResizeMode(1,QHeaderView.ResizeMode.Stretch); table.setMinimumHeight(180); table.setMaximumHeight(420)
-        for i,a in enumerate(reversed(attempts)):
-            for j,v in enumerate((a.stamp.strftime('%d/%m/%Y'),a.config.name,format_number(a.normalized_grade),a.result.correct,a.result.wrong,a.result.blank)):
+        for i,a in enumerate(sort_records(reversed(attempts),self.exam_sort.currentData(),lambda a:a.config.name,lambda a:a.stamp)):
+            for j,v in enumerate((a.date_label,a.config.name,format_number(a.normalized_grade),a.result.correct,a.result.wrong,a.result.blank)):
                 item=QTableWidgetItem(str(v)); item.setToolTip(str(v)); table.setItem(i,j,item)
             table.setCellWidget(i,6,action('Ver respuestas',lambda checked=False,x=a:self.open_attempt(x),'softAction'))
         p.addWidget(table)
@@ -378,12 +385,14 @@ class ProgressPage(QWidget):
         except Exception as e: QMessageBox.warning(self,'Clasificación por temas',str(e))
         self.refresh()
 
-    def render_topics(self,attempts):
-        sync_topics_visible(self)
+    def render_topics(self,attempts,sync=True):
+        if sync: sync_topics_visible(self)
         linked=topic_responses(attempts,self.storage.topic_links()); total=sum(a.result.effective for a in attempts)
         from .topics import TopicLibrary
-        entries={t['id']:t for t in TopicLibrary(self.storage).entries()}
+        entries={t['id']:t for t in TopicLibrary(self.storage).entries(sort=self.topic_sort.currentData())}
         groups=[rows for rows in group_topics(linked) if matches(self.topic_search.text(),rows[-1].topic_name,'Tema '+entries.get(rows[-1].topic_id,{}).get('number',''))]
+        group_map={rows[-1].topic_id:rows for rows in groups}
+        groups=[group_map.pop(tid) for tid in entries if tid in group_map]+list(group_map.values())
         p=panel(self.body); p.addWidget(text('Progreso por tema','tileTitle')); p.addWidget(text('Clasificación automática por contenido; no se generan explicaciones.','muted',True)); p.addWidget(text(f'{len(linked)} de {total} respuestas evaluables vinculadas · {total-len(linked)} sin tema','muted',True))
         if not linked:
             p.addWidget(text('Todavía no hay preguntas vinculadas a temas. Puedes seguir consultando todos los resultados por simulacro.','muted',True)); return
@@ -403,15 +412,16 @@ class TopicDetail(QDialog):
         l.addWidget(text(f'{len(set(r.attempt.id for r in rows))} simulacros · {len(rows)} preguntas evaluables · {format_number(topic_accuracy(rows))} % de aciertos','muted',True))
         counts=topic_counts(rows); l.addWidget(text(f'{counts[0]} aciertos · {counts[1]} errores · {counts[2]} en blanco','tileTitle',True)); l.addWidget(text('Evolución del porcentaje de aciertos por simulacro','muted')); l.addWidget(TrendChart(topic_trend(rows),100)); filters=QHBoxLayout(); self.metric=SafeComboBox()
         for label,status in [('Todas las respuestas',None),('Aciertos','Acierto'),('Errores','Error'),('En blanco','En blanco')]: self.metric.addItem(label,status)
-        filters.addWidget(self.metric,1); self.search=search('Buscar simulacro…',self.fill); filters.addWidget(self.search,2); l.addLayout(filters)
+        filters.addWidget(self.metric,1); self.search=search('Buscar simulacro…',self.fill); filters.addWidget(self.search,2); filters.addWidget(text('Ordenar por')); self.sort=order_combo('old',changed=self.fill); filters.addWidget(self.sort); l.addLayout(filters)
         self.table=QTableWidget(0,7); self.table.setHorizontalHeaderLabels(['Simulacro','Fecha','Pregunta','Solución','Mi respuesta','Resultado','Ver respuesta']); self.table.verticalHeader().hide(); self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); self.table.setAlternatingRowColors(True); self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); self.table.verticalHeader().setDefaultSectionSize(40); l.addWidget(self.table,1); self.metric.currentIndexChanged.connect(self.fill); self.fill()
     def fill(self,*_):
         if not hasattr(self,'table'): return
         rows=[r for r in self.rows if (not self.metric.currentData() or r.row.status==self.metric.currentData()) and matches(self.search.text(),r.attempt.config.name)]
+        rows=sort_records(rows,self.sort.currentData(),lambda r:r.attempt.config.name,lambda r:r.attempt.stamp)
         self.table.setRowCount(0); self.table.setRowCount(len(rows))
         storage=getattr(self.parent(),'storage',None)
         for i,r in enumerate(rows):
             a=r.attempt; q=r.row
-            for j,value in enumerate((a.config.name,a.stamp.strftime('%d/%m/%Y'),q.number,q.solution,answer_text(a.config,q,a.originals),q.status+(f' · sustituye a {q.replaces}' if q.replaces else ''))):
+            for j,value in enumerate((a.config.name,a.date_label,q.number,q.solution,answer_text(a.config,q,a.originals),q.status+(f' · sustituye a {q.replaces}' if q.replaces else ''))):
                 item=QTableWidgetItem(value); item.setToolTip(value); self.table.setItem(i,j,item)
             self.table.setCellWidget(i,6,action('Ver respuesta',lambda checked=False,rs=rows,start=i:QuestionReview(self,items=across_attempts(storage,[(x.attempt,x.row) for x in rs]),start=start,title='Progreso por tema').exec(),'softAction'))

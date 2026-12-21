@@ -1,10 +1,12 @@
 """Manual correction wizard; import a solution key, then enter personal answers."""
 from pathlib import Path
 from dataclasses import asdict, replace
-from PySide6.QtCore import Qt, QStringListModel
+from PySide6.QtCore import Qt, QStringListModel, QDate
 from PySide6.QtGui import QShortcut, QKeySequence
 from PySide6.QtWidgets import (QWidget,QLabel,QPushButton,QVBoxLayout,QHBoxLayout,QGridLayout,QFrame,
- QLineEdit,QCheckBox,QMessageBox,QInputDialog,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QApplication,QDialog,QMenu,QCompleter)
+ QLineEdit,QCheckBox,QMessageBox,QInputDialog,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QApplication,QDialog,QMenu,QCompleter,QDateEdit)
+from .controls import order_combo
+from .attempt_dates import performed_value
 from .grading import ExamConfig, evaluate, format_number, change_answer, restore_answer
 from .controls import SafeComboBox, SafeSpinBox
 from .answer_import import extract_key, KEY_EXTENSIONS
@@ -32,7 +34,7 @@ def confirm(parent,title,text):
 class ManualPage(QWidget):
     def __init__(self, storage, go_home, mode="manual"):
         super().__init__(); self.mode=mode; self.storage=storage; self.optical_cache={}; self.config=ExamConfig(); self.key=['']*self.config.size; self.answers=['']*self.config.size; self.annul_originals={}
-        self.key_source=''; self.document_ref=None; self.questionnaire_ref=None; self.template_id=None; self.stage=0; self.cursor=0; self.result=None; self._template_items=[]; self.persist_failed=False; self.attempt_id=None; self.saved_snapshot=None; self.form_override=None; self.expected_counts=None; self._updating_form=False
+        self.key_source=''; self.document_ref=None; self.questionnaire_ref=None; self.template_id=None; self.stage=0; self.cursor=0; self.result=None; self._template_items=[]; self.persist_failed=False; self.attempt_id=None; self.saved_snapshot=None; self.form_override=None; self.expected_counts=None; self._updating_form=False; self.performed_on=None
         self.root=QVBoxLayout(self); self.root.setContentsMargins(0,0,0,0); self.root.setSpacing(10)
         top=QHBoxLayout(); top.addWidget(btn('‹  Volver al inicio',go_home)); top.addWidget(btn('Guardar progreso',self.save_progress,'primary')); top.addStretch(); self.root.addLayout(top)
         self.root.addWidget(label('Corrector automático' if mode=='automatic' else 'Corrector manual','heading'))
@@ -61,6 +63,7 @@ class ManualPage(QWidget):
         if self.mode=='automatic' and d.get('response_documents'):
             cache['text_documents']={str(i):ref for i,ref in d['response_documents'].items() if str(i).isdigit() and 0<=int(i)<c.size and isinstance(ref,str)}
         self.optical_cache.clear(); self.optical_cache.update(cache); self.template_id=d.get('template_id'); self.template_id=self.template_id if any(i==self.template_id for i,_,_ in self.storage.templates()) else None; self.document_ref=d.get('document_ref'); self.questionnaire_ref=d.get('questionnaire_ref')
+        self.performed_on=performed_value(d)
         self.expected_counts=tuple(d['expected_counts']) if d.get('expected_counts') else None
         self.config=c; self.key=k; self.answers=a; self.annul_originals={str(i):v for i in range(c.size) if a[i]=='X' and (v:=d.get('annul_originals',{}).get(str(i))) in (*c.letters,'-','')}; self.key_source=d.get('key_source') or ('Solución anterior' if all(k) else ''); self.stage=stage if stage in (0,1,2,3,4) else 0; self.cursor=max(0,min(int(cursor),c.size-1)); self.result=None
         self.attempt_id=d.get('attempt_id'); self.saved_snapshot=self.storage.load_attempt(self.attempt_id) if self.attempt_id is not None else None
@@ -77,6 +80,7 @@ class ManualPage(QWidget):
 
     def payload(self,read_form=False):
         d={'mode':self.mode,'config':asdict(self.config),'key':list(self.key),'answers':list(self.answers),'stage':self.stage,'cursor':self.cursor,'key_source':self.key_source,'attempt_id':self.attempt_id,'corrected':self.result is not None}
+        if self.performed_on: d['performed_on']=self.performed_on
         if self.annul_originals: d['annul_originals']=dict(self.annul_originals)
         if self.expected_counts is not None: d['expected_counts']=list(self.expected_counts)
         if self.template_id is not None: d['template_id']=self.template_id
@@ -91,11 +95,11 @@ class ManualPage(QWidget):
     @staticmethod
     def comparable(d):
         if not d: return None
-        return {**{k:d.get(k) for k in ('config','key','answers','key_source','form','document_ref','template_id','expected_counts','questionnaire_ref')},'optical_pages':d.get('optical_pages',{}),'annul_originals':d.get('annul_originals',{}),'response_documents':d.get('response_documents',{}),'corrected':bool(d.get('corrected',d.get('stage')==3))}
+        return {**{k:d.get(k) for k in ('config','key','answers','key_source','form','document_ref','template_id','expected_counts','questionnaire_ref','performed_on')},'optical_pages':d.get('optical_pages',{}),'annul_originals':d.get('annul_originals',{}),'response_documents':d.get('response_documents',{}),'corrected':bool(d.get('corrected',d.get('stage')==3))}
 
     def active(self):
         d=self.payload(True)
-        return self.attempt_id is not None or self.questionnaire_ref is not None or any(self.key) or any(self.answers) or self.config!=ExamConfig() or (self.expected_counts is not None and self.expected_counts!=(ExamConfig().questions,ExamConfig().reserves)) or bool(d.get('form'))
+        return self.performed_on is not None or self.attempt_id is not None or self.questionnaire_ref is not None or any(self.key) or any(self.answers) or self.config!=ExamConfig() or (self.expected_counts is not None and self.expected_counts!=(ExamConfig().questions,ExamConfig().reserves)) or bool(d.get('form'))
 
     def dirty(self):
         return self.active() and self.comparable(self.payload(True))!=self.comparable(self.saved_snapshot)
@@ -104,6 +108,7 @@ class ManualPage(QWidget):
         """Apply valid form values without disturbing the imported exam structure."""
         if self.stage!=0 or not hasattr(self,'name'): return
         f=self.form_data()
+        self.performed_on=self.exam_date.date().toString(Qt.DateFormat.ISODate) if self.date_enabled.isChecked() else None
         c=replace(self.config,name=f['name'].strip(),penalty=f['penalty'].strip().replace(',','.'),maximum=f['maximum'].strip().replace(',','.'),floor_zero=f['floor_zero'])
         counts=(f['questions'],f['reserves'])
         if self.result is not None:
@@ -162,7 +167,7 @@ class ManualPage(QWidget):
 
     def reset_state(self):
         # In-memory reset only: caller handles database changes atomically.
-        self.optical_cache.clear(); self.config=ExamConfig(); self.key=['']*self.config.size; self.answers=['']*self.config.size; self.annul_originals={}; self.key_source=''; self.document_ref=None; self.questionnaire_ref=None; self.template_id=None; self.result=None; self.stage=0; self.cursor=0; self.attempt_id=None; self.saved_snapshot=None; self.form_override=None; self.expected_counts=None; self.persist_failed=False; self.notice.setText(''); self.render()
+        self.optical_cache.clear(); self.config=ExamConfig(); self.key=['']*self.config.size; self.answers=['']*self.config.size; self.annul_originals={}; self.key_source=''; self.document_ref=None; self.questionnaire_ref=None; self.template_id=None; self.result=None; self.stage=0; self.cursor=0; self.attempt_id=None; self.saved_snapshot=None; self.form_override=None; self.expected_counts=None; self.persist_failed=False; self.performed_on=None; self.notice.setText(''); self.render()
 
     def open_saved(self,attempt_id):
         if self.active() and not self.persist(True): return False
@@ -234,6 +239,11 @@ class ManualPage(QWidget):
     def show_config(self):
         p=panel(self.body); p.addWidget(label('Datos del examen','tileTitle'))
         p.addWidget(label('Nombre del simulacro')); self.name=QLineEdit(); self.name.setMaxLength(2147483647); self.name.setText(self.config.name); p.addWidget(self.name)
+        date_row=QHBoxLayout(); self.date_enabled=QCheckBox('Fecha de realización'); self.date_enabled.setChecked(bool(self.performed_on))
+        self.exam_date=QDateEdit(); self.exam_date.setCalendarPopup(True); self.exam_date.setDisplayFormat('dd/MM/yyyy'); self.exam_date.setMinimumDate(QDate(1900,1,1)); self.exam_date.setMaximumDate(QDate.currentDate())
+        self.exam_date.setDate(QDate.fromString(self.performed_on,Qt.DateFormat.ISODate) if self.performed_on else QDate.currentDate()); self.exam_date.setEnabled(self.date_enabled.isChecked())
+        date_row.addWidget(self.date_enabled); date_row.addWidget(self.exam_date); date_row.addStretch(); p.addLayout(date_row)
+        self.date_enabled.toggled.connect(self.exam_date.setEnabled); self.date_enabled.toggled.connect(self.form_changed); self.exam_date.dateChanged.connect(self.form_changed)
         grid=QGridLayout(); grid.setHorizontalSpacing(18); grid.setVerticalSpacing(7)
         self.penalty=SafeComboBox(); self.penalty.setEditable(True)
         self.penalty.addItems(['0','1/4','1/3','1/2','1']); self.penalty.setCurrentText(self.config.penalty)
@@ -247,16 +257,20 @@ class ManualPage(QWidget):
         if self.form_override:
             f=self.form_override; self.name.setText(f['name']); self.penalty.setCurrentText(f['penalty']); self.maximum.setText(f['maximum']); self.floor.setChecked(f['floor_zero']); self.question_count.setValue(f.get('questions',q)); self.reserve_count.setValue(f.get('reserves',r))
         self.key_summary=label(self.key_summary_text(),'tileTitle',True); p.addWidget(self.key_summary); self.key_summary.setVisible(bool(self.key_source))
-        t=panel(self.body); t.addWidget(label('Soluciones guardadas','tileTitle')); self.templates_combo=SafeComboBox(); search_row=QHBoxLayout(); search_row.addWidget(self.templates_combo,3); self.template_search=QLineEdit(); self.template_search.setPlaceholderText('Buscar solución…'); self.template_search.setClearButtonEnabled(True); search_row.addWidget(self.template_search,2); t.addLayout(search_row); self.template_suggestions=QStringListModel(self.template_search); self.template_completer=QCompleter(self.template_suggestions,self.template_search); self.template_completer.setCompletionMode(QCompleter.CompletionMode.UnfilteredPopupCompletion); self.template_completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive); self.template_completer.setMaxVisibleItems(8); self.template_completer.setWidget(self.template_search); popup=self.template_completer.popup(); popup.setObjectName('templateSuggestions'); popup.setMouseTracking(True); popup.viewport().setMouseTracking(True); popup.setAlternatingRowColors(True); popup.setTextElideMode(Qt.TextElideMode.ElideRight); popup.setStyleSheet("QAbstractItemView#templateSuggestions { background: #fffafd; alternate-background-color: #faedf4; color: #75405B; border: 1px solid #dfb9cc; border-radius: 8px; padding: 4px; outline: 0; selection-background-color: #a55379; selection-color: white; } QAbstractItemView#templateSuggestions::item { padding: 8px 10px; min-height: 26px; border-bottom: 1px solid #efd5e2; } QAbstractItemView#templateSuggestions::item:hover { background: #f1d0df; color: #75405B; } QAbstractItemView#templateSuggestions::item:selected { background: #a55379; color: white; }"); popup.viewport().setCursor(Qt.CursorShape.PointingHandCursor); self.template_completer.activated[str].connect(self.pick_template_suggestion); self.template_search.textChanged.connect(self.filter_templates); self.template_search.textEdited.connect(self.show_template_suggestions); self.template_search.returnPressed.connect(self.search_template_enter)
+        t=panel(self.body); t.addWidget(label('Soluciones guardadas','tileTitle')); self.templates_combo=SafeComboBox(); self.templates_combo.setSizeAdjustPolicy(SafeComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon); self.templates_combo.setMinimumContentsLength(12); search_row=QHBoxLayout(); search_row.addWidget(self.templates_combo,3); self.template_search=QLineEdit(); self.template_search.setPlaceholderText('Buscar solución…'); self.template_search.setClearButtonEnabled(True); search_row.addWidget(self.template_search,2); search_row.addWidget(label('Ordenar por')); self.template_sort=order_combo(getattr(self,'template_order','new'),changed=self.reorder_templates); search_row.addWidget(self.template_sort); t.addLayout(search_row); self.template_suggestions=QStringListModel(self.template_search); self.template_completer=QCompleter(self.template_suggestions,self.template_search); self.template_completer.setCompletionMode(QCompleter.CompletionMode.UnfilteredPopupCompletion); self.template_completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive); self.template_completer.setMaxVisibleItems(8); self.template_completer.setWidget(self.template_search); popup=self.template_completer.popup(); popup.setObjectName('templateSuggestions'); popup.setMouseTracking(True); popup.viewport().setMouseTracking(True); popup.setAlternatingRowColors(True); popup.setTextElideMode(Qt.TextElideMode.ElideRight); popup.setStyleSheet("QAbstractItemView#templateSuggestions { background: #fffafd; alternate-background-color: #faedf4; color: #75405B; border: 1px solid #dfb9cc; border-radius: 8px; padding: 4px; outline: 0; selection-background-color: #a55379; selection-color: white; } QAbstractItemView#templateSuggestions::item { padding: 8px 10px; min-height: 26px; border-bottom: 1px solid #efd5e2; } QAbstractItemView#templateSuggestions::item:hover { background: #f1d0df; color: #75405B; } QAbstractItemView#templateSuggestions::item:selected { background: #a55379; color: white; }"); popup.viewport().setCursor(Qt.CursorShape.PointingHandCursor); self.template_completer.activated[str].connect(self.pick_template_suggestion); self.template_search.textChanged.connect(self.filter_templates); self.template_search.textEdited.connect(self.show_template_suggestions); self.template_search.returnPressed.connect(self.search_template_enter)
         row=QHBoxLayout(); row.addWidget(btn('Consultar solución',self.view_template)); row.addWidget(btn('Eliminar solución',self.remove_template)); row.addWidget(btn('Quitar solución',self.clear_template)); row.addStretch(); t.addLayout(row); self.refresh_templates(); self.templates_combo.activated.connect(self.template_selected)
         for signal in (self.name.textChanged,self.penalty.currentTextChanged,self.maximum.textChanged,self.floor.toggled,self.question_count.valueChanged,self.reserve_count.valueChanged): signal.connect(self.form_changed)
         p2=panel(self.body,12); row=QHBoxLayout(); row.addWidget(btn('Nuevo / limpiar borrador',self.reset)); row.addStretch(); p2.addLayout(row); p2.addWidget(btn('Continuar a enunciados  ›',lambda:self.apply_config(target=4),'primary'))
 
     def refresh_templates(self):
-        try: self._template_items=self.storage.templates()
+        try: self._template_items=[(r['id'],r['name'],r['payload']) for r in self.storage.library_entries(self.template_sort.currentData())]
         except Exception as e: self.notice.setText('No se pudieron cargar las soluciones: '+str(e)); self._template_items=[]
         self.filter_templates(preferred=self.template_id)
         self.key_summary.setText(self.key_summary_text())
+
+    def reorder_templates(self,*_):
+        self.template_order=self.template_sort.currentData()
+        self.refresh_templates()
 
     def filter_templates(self,*_,preferred=None):
         import unicodedata

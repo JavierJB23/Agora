@@ -45,3 +45,17 @@ class CenteredTile(QToolButton):
         self.icon().paint(painter,ir,Qt.AlignmentFlag.AlignCenter,QIcon.Mode.Normal if self.isEnabled() else QIcon.Mode.Disabled)
         painter.setFont(self.font()); painter.setPen(QColor('#73425A'))
         painter.drawText(tr,Qt.AlignmentFlag.AlignCenter,self.text()); painter.end()
+
+
+def order_combo(value='new', topics=False, changed=None):
+    """Consistent list control, with no callbacks while being initialized."""
+    from .list_order import ORDERS, TOPIC_ORDER
+    combo = SafeComboBox()
+    combo.setAccessibleName('Ordenar por')
+    combo.setToolTip('Ordenar por nombre o fecha')
+    for title, key in ORDERS + ((TOPIC_ORDER,) if topics else ()):
+        combo.addItem(title, key)
+    combo.setCurrentIndex(max(0, combo.findData(value)))
+    if changed is not None:
+        combo.currentIndexChanged.connect(changed)
+    return combo

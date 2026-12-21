@@ -1,12 +1,15 @@
 """Training workflow with explicit progress saves and the existing answer viewer."""
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QLineEdit,QMessageBox,QRadioButton,QButtonGroup,QLabel,QPushButton,QDialog,QListWidget,QListWidgetItem,QAbstractItemView,QSizePolicy,QTextBrowser,QScrollArea
 from PySide6.QtCore import Qt,Signal,QTimer
+from .controls import order_combo
+from .list_order import sort_records
 from .controls import SafeComboBox,CenteredTile
 from .models_ui import ModelSpinBox
 from .progress_ui import text,action,panel,clear,result_summary,sync_topics_visible
 from .grading import ExamConfig,evaluate,format_number
 from .topics import TopicLibrary
-from .training import TrainingStore,TrainingDraft,training_limits,bank,eligible,generate,questions_for,finish,answer_state,progress_groups,topic_labels,topic_availability,training_date
+from .attempt_dates import history_date,effective_stamp
+from .training import TrainingStore,TrainingDraft,training_limits,bank,eligible,generate,questions_for,finish,answer_state,progress_groups,topic_labels,topic_availability
 from .training_clock import TrainingClock,duration_text
 from .topic_progress import EVALUABLE
 from .progress import matches
@@ -70,9 +73,9 @@ class TopicPicker(QDialog):
         super().__init__(parent); self.setWindowTitle('Seleccionar temas'); self.resize(720,580)
         self.topics=topics; self.selected=set(selected); self.items={}; self.counts=counts or {}
         root=QVBoxLayout(self); root.setContentsMargins(20,18,20,18); root.setSpacing(12); root.addWidget(text('Temas del entrenamiento','heading'))
-        self.query=QLineEdit(); self.query.setPlaceholderText('Buscar por número o nombre del tema…'); self.query.setClearButtonEnabled(True); root.addWidget(self.query)
+        self.query=QLineEdit(); self.query.setPlaceholderText('Buscar por número o nombre del tema…'); self.query.setClearButtonEnabled(True); bar=QHBoxLayout(); bar.addWidget(self.query,1); bar.addWidget(text('Ordenar por')); self.sort=order_combo('number',topics=True,changed=self.reorder); bar.addWidget(self.sort); root.addLayout(bar)
         self.scroll=QScrollArea(); self.scroll.setWidgetResizable(True); self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); root.addWidget(self.scroll,1)
-        content=QWidget(); self.scroll.setWidget(content); cards=QVBoxLayout(content); cards.setContentsMargins(0,0,8,0); cards.setSpacing(7)
+        content=QWidget(); self.scroll.setWidget(content); cards=QVBoxLayout(content); self.cards=cards; cards.setContentsMargins(0,0,8,0); cards.setSpacing(7)
         for t in topics:
             item=TopicChoice(topic_title(t),t['id'] in self.selected,self.counts.get(t['id'],0)); cards.addWidget(item); self.items[t['id']]=item; item.toggled.connect(self.changed)
         self.empty=text('No hay temas que coincidan.','muted'); cards.addWidget(self.empty); self.empty.setVisible(not self.items); cards.addStretch()
@@ -81,6 +84,12 @@ class TopicPicker(QDialog):
         self.query.textChanged.connect(self.filter); self.changed()
         for b in self.findChildren(QPushButton): b.setAutoDefault(False)
         self.query.setFocus()
+    def reorder(self,*_):
+        records=sort_records(self.topics,self.sort.currentData(),lambda t:t['name'],lambda t:t.get('created'))
+        for item in self.items.values(): self.cards.removeWidget(item)
+        for i,t in enumerate(records): self.cards.insertWidget(i,self.items[t['id']])
+        self.filter(self.query.text())
+
     def changed(self,*_):
         self.selected={tid for tid,item in self.items.items() if item.isChecked()}
         n=len(self.selected); total=sum(self.counts.get(t,0) for t in self.selected) if n else sum(self.counts.values()); self.summary.setText((('1 tema seleccionado' if n==1 else f'{n} temas seleccionados') if n else 'General · todos los temas')+f' · {total} '+('pregunta disponible' if total==1 else 'preguntas disponibles'))
@@ -126,7 +135,7 @@ class QuestionPicker(QDialog):
 
 class TrainingPage(QWidget):
     def __init__(self,window):
-        super().__init__(); self.window_ref=window; self.storage=window.storage; self.store=TrainingStore(self.storage); self.root=QVBoxLayout(self); self.root.setContentsMargins(0,0,0,0); self.payload=None; self.sid=None; self.draft=None; self.clock=None; self.clock_label=None; self.clock_button=None; self.save_notice=None; self.clock_timer=QTimer(self); self.clock_timer.setInterval(250); self.clock_timer.timeout.connect(self.clock_tick); self.home()
+        super().__init__(); self.window_ref=window; self.storage=window.storage; self.store=TrainingStore(self.storage); self.root=QVBoxLayout(self); self.root.setContentsMargins(0,0,0,0); self.payload=None; self.sid=None; self.draft=None; self.clock=None; self.clock_label=None; self.clock_button=None; self.save_notice=None; self.clock_timer=QTimer(self); self.clock_timer.setInterval(250); self.clock_timer.timeout.connect(self.clock_tick); self.orders={'continue':'new','history':'new'}; self.home()
     def base(self,title,back):
         if getattr(self,'group',None) is not None: self.group.deleteLater(); self.group=None
         self.clock_label=None; self.clock_button=None; self.save_notice=None
@@ -140,12 +149,23 @@ class TrainingPage(QWidget):
         for title,symbol,callback in tiles:
             tile=CenteredTile(title.replace(' ','\n',1),icon(symbol)); tile.setAccessibleName(title); tile.setMinimumSize(125,180); tile.setMaximumSize(220,220); tile.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed); tile.setFixedHeight(200); tile.clicked.connect(callback); row.addWidget(tile,1)
         row.addStretch(); self.root.addLayout(row); self.root.addStretch()
+    def list_order(self,key,refresh):
+        bar=QHBoxLayout(); bar.addStretch(); bar.addWidget(text('Ordenar por'))
+        combo=order_combo(self.orders[key])
+        self.list_sort=combo
+        def reorder(*_):
+            self.orders[key]=combo.currentData(); refresh()
+        combo.currentIndexChanged.connect(reorder); bar.addWidget(combo); self.root.addLayout(bar)
+
+    def sorted_entries(self,key):
+        return sort_records(self.store.entries(),self.orders[key],lambda r:r[2]['config']['name'],lambda r:effective_stamp(r[1],r[2]))
+
     def continue_list(self):
-        self.base('Continuar simulacro',self.home); found=False
-        for sid,stamp,p in self.store.entries():
+        self.base('Continuar simulacro',self.home); self.list_order('continue',self.continue_list); found=False
+        for sid,stamp,p in self.sorted_entries('continue'):
             if p.get('corrected'): continue
             found=True; box=panel(self.root); box.addWidget(text(p['config']['name'],'tileTitle'))
-            done=sum(bool(a) for a in p['answers']); box.addWidget(text(f'{training_date(stamp)} · {done}/{len(p["answers"])} contestadas o marcadas · Tiempo: {duration_text(p)}','muted',True)); h=QHBoxLayout()
+            done=sum(bool(a) for a in p['answers']); box.addWidget(text(f'{history_date(stamp,p)} · {done}/{len(p["answers"])} contestadas o marcadas · Tiempo: {duration_text(p)}','muted',True)); h=QHBoxLayout()
             h.addWidget(action('Continuar',lambda checked=False,i=sid,x=p:self.open(i,x),'primary')); h.addWidget(action('Eliminar',lambda checked=False,i=sid:self.delete(i,self.continue_list),'softAction')); box.addLayout(h)
         if not found: self.root.addWidget(text('No hay simulacros en curso guardados.','muted'))
         self.root.addStretch()
@@ -305,10 +325,10 @@ class TrainingPage(QWidget):
     def results(self,p):
         self.base('Repasar respuestas · Entrenamiento',self.history); self.root.addWidget(text('Tiempo empleado: '+duration_text(p),'tileTitle')); c=ExamConfig(**p['config']); result=evaluate(c,p['key'],p['answers']); result_summary(self.root,self,c,result,{},questions=questions_for(p),topic_names=topic_labels(p)); self.root.addStretch()
     def history(self):
-        self.base('Repasar respuestas · Entrenamiento',self.home); found=False
-        for sid,stamp,p in self.store.entries():
+        self.base('Repasar respuestas · Entrenamiento',self.home); self.list_order('history',self.history); found=False
+        for sid,stamp,p in self.sorted_entries('history'):
             if not p.get('corrected'): continue
-            found=True; c=ExamConfig(**p['config']); r=evaluate(c,p['key'],p['answers']); box=panel(self.root); box.addWidget(text(c.name,'tileTitle')); box.addWidget(text(f'{training_date(stamp)} · Nota {format_number(r.grade)} / {c.maximum} · {r.correct} aciertos · {r.wrong} fallos · {r.blank} blancos · Tiempo: {duration_text(p)}','muted',True)); h=QHBoxLayout(); h.addWidget(action('Abrir',lambda checked=False,x=p:self.results(x),'primary')); h.addWidget(action('Eliminar',lambda checked=False,i=sid:self.delete(i,self.history),'softAction')); box.addLayout(h)
+            found=True; c=ExamConfig(**p['config']); r=evaluate(c,p['key'],p['answers']); box=panel(self.root); box.addWidget(text(c.name,'tileTitle')); box.addWidget(text(f'{history_date(stamp,p)} · Nota {format_number(r.grade)} / {c.maximum} · {r.correct} aciertos · {r.wrong} fallos · {r.blank} blancos · Tiempo: {duration_text(p)}','muted',True)); h=QHBoxLayout(); h.addWidget(action('Abrir',lambda checked=False,x=p:self.results(x),'primary')); h.addWidget(action('Eliminar',lambda checked=False,i=sid:self.delete(i,self.history),'softAction')); box.addLayout(h)
         if not found: self.root.addWidget(text('Todavía no hay entrenamientos corregidos.','muted'))
         self.root.addStretch()
     def delete(self,sid,callback):

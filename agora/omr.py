@@ -15,7 +15,7 @@ import pypdfium2 as pdfium
 cv.setNumThreads(max(1,min(4,cv.getNumThreads())))
 
 WIDTH, HEIGHT = 1190,1684
-EXTENSIONS=('.pdf','.jpg','.jpeg','.png')
+EXTENSIONS=('.pdf','.jpg','.jpeg','.png','.webp')
 RESPONSE_EXTENSIONS=(*EXTENSIONS,'.docx')
 @dataclass(frozen=True)
 class Mark:
@@ -34,9 +34,9 @@ def decode(name,data):
     if ext=='.docx':
         from .answer_import import docx_images
         images=docx_images(data)
-        if not images: raise ValueError('El Word debe contener las hojas de respuestas como imágenes JPG o PNG.')
+        if not images: raise ValueError('El Word debe contener las hojas de respuestas como imágenes JPG, PNG o WebP.')
         return [im for name,blob in images for im in decode(name,blob)]
-    if ext not in EXTENSIONS: raise ValueError('Formato no admitido: PDF, JPG, PNG o Word .docx con imágenes.')
+    if ext not in EXTENSIONS: raise ValueError('Formato no admitido: PDF, JPG, PNG, WebP o Word .docx con imágenes.')
     if ext=='.pdf':
         doc=pdfium.PdfDocument(data)
         try:
@@ -1029,7 +1029,8 @@ def scan_legacy_photo(im, positions, strict_color=False):
         if mark.suggestion and np.max(rr)>.16 and 'rojo' not in mark.status:
             mark=replace(mark,status=mark.status+' · posible rojo')
         out.append(mark)
-    return out
+    from .ink_review import refine
+    return refine(bal,positions,out)
 
 
 def verify_numbered_rows(im, marks, square_grid=False):
@@ -1143,7 +1144,7 @@ def _automatic_page(im, questions, reserves=0, options=3, previous=None, progres
             if options>3 or (slot==0 and questions>120): raise ValueError('Geometría distinta de la plantilla conocida.')
             positions=grid_positions(candidate,slot)
             report(.60,"Interpretando marcas")
-            marks=scan_repeated_rows(candidate,positions) if slot==0 else scan(candidate,slot,positions)
+            marks=scan_legacy_photo(candidate,positions)
             return candidate,verify_numbered_rows(candidate,marks)
         except ValueError as e: errors.append(str(e))
         contrast=geometry_gray(candidate); gray=cv.cvtColor(candidate,cv.COLOR_RGB2GRAY)
@@ -1152,7 +1153,7 @@ def _automatic_page(im, questions, reserves=0, options=3, previous=None, progres
             try:
                 slot=identify(geom); positions=grid_positions(geom,slot)
                 report(.60,"Interpretando marcas")
-                marks=scan_repeated_rows(candidate,positions) if slot==0 else scan(candidate,slot,positions)
+                marks=scan_legacy_photo(candidate,positions)
                 return candidate,verify_numbered_rows(candidate,marks)
             except ValueError as e: errors.append(str(e))
     report(.65,"Comprobando geometría alternativa")
@@ -1216,6 +1217,24 @@ def automatic_page(im, questions, reserves=0, options=3, previous=None, progress
                 # from succeeding (previously the loop exited before OCR).
                 error=original
         except (ValueError,cv.error,IndexError) as exc: error=exc
+        # Completely independent geometric proposal on this orientation:
+        # Hough circles + fitted sequence, not the old ring-response lattice.
+        # Only activated if an existing route fails, preserving proven reads.
+        if options==3 and questions<=120:
+            try:
+                from .optical_consensus import recover
+                if progress: progress(.68,'Comprobando círculos con el lector alternativo')
+                view,rows=recover(original_canvas(candidate)[0],align(candidate))
+                try:
+                    checked=check(view,rows)
+                    if [m.number for m in checked] != [m.number for m in rows]:
+                        raise ValueError('El OCR contradice la numeración de la cuadrícula alternativa.')
+                    return view,checked
+                except (RuntimeError,OSError,subprocess.TimeoutExpired):
+                    return view,[replace(m,number_check='unavailable') for m in rows]
+            except (ValueError,cv.error,IndexError) as exc:
+                # The earlier error may contain a more specific OCR diagnosis.
+                if error is None: error=exc
     raise ValueError(str(error) if error else 'No se ha podido verificar la hoja.')
 
 

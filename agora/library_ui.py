@@ -22,7 +22,7 @@ def open_original_document(parent,name,data):
     from PySide6.QtGui import QDesktopServices
     try:
         suffix=Path(name).suffix.lower()
-        if suffix not in ('.pdf','.docx','.jpg','.jpeg','.png'):
+        if suffix not in ('.pdf','.docx','.jpg','.jpeg','.png','.webp'):
             raise ValueError('Formato de documento no admitido.')
         folder=Path(mkdtemp(prefix='Agora-original-'))
         copy=folder/('Documento original'+suffix)
@@ -42,7 +42,7 @@ def consult_document(parent,storage,ref):
 def consult_bytes(parent,name,data):
     dlg=QDialog(parent); dlg.setWindowTitle('Consultar documento original'); dlg.resize(800,720); lay=QVBoxLayout(dlg)
     lay.addWidget(label(name,'heading',True))
-    if Path(name).suffix.lower() in ('.jpg','.jpeg','.png'):
+    if Path(name).suffix.lower() in ('.jpg','.jpeg','.png','.webp'):
         from .omr import decode
         from .omr_ui import pix
         try:

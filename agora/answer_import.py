@@ -6,7 +6,7 @@ import re, unicodedata, zipfile
 from xml.etree import ElementTree as ET
 
 MAX_BYTES=100*1024*1024
-IMAGE_EXTENSIONS=('.jpg','.jpeg','.png')
+IMAGE_EXTENSIONS=('.jpg','.jpeg','.png','.webp')
 KEY_EXTENSIONS=('.pdf','.docx',*IMAGE_EXTENSIONS)
 # PDF text layers may contain invisible formatting marks or alternate dashes.
 _INVISIBLE = str.maketrans('', '', '\u00ad\u200b\u200c\u200d\u200e\u200f\u2060\ufeff')
@@ -378,7 +378,7 @@ def _extract_key(data, filename):
     elif ext in IMAGE_EXTENSIONS:
         from .omr import decode
         pages=[ocr_text(im) for im in decode(filename,data)]
-    else: raise ValueError('Usa PDF, Word .docx o una imagen JPG/PNG.')
+    else: raise ValueError('Usa PDF, Word .docx o una imagen JPG/PNG/WebP.')
     if ext=='.pdf': return parse_pdf_key(pages,data,filename)
     return parse_document_pages(pages)
 

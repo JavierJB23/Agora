@@ -3,6 +3,8 @@ from PySide6.QtCore import Qt, QSize, QUrl, QTimer
 from PySide6.QtGui import QIcon, QDesktopServices, QFont
 from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QLabel, QInputDialog, QPushButton, QToolButton, QFrame, QStackedWidget, QScrollArea, QLineEdit, QMessageBox, QSizePolicy, QTabWidget, QAbstractScrollArea)
+from .controls import order_combo
+from .list_order import sort_records
 from . import VERSION, BLOCK
 from .modules import MODULES
 from .storage import Storage
@@ -284,8 +286,7 @@ class MainWindow(QMainWindow):
         archive=QWidget(); al=vertical(archive,spacing=16); tabs.addTab(archive,'Soluciones guardadas')
         back=button('Volver a Mi temario','book'); back.clicked.connect(lambda:self.library_stack.setCurrentIndex(0)); al.addWidget(back,0,Qt.AlignmentFlag.AlignLeft); al.addWidget(label('Soluciones guardadas','heading'))
         pane=frame(); pl=vertical(pane,(18,18,18,18),12); al.addWidget(pane)
-        toolbar=QHBoxLayout(); imp=button('Importar soluciones','template','primary'); imp.clicked.connect(self.import_library); toolbar.addWidget(imp); self.library_search=search('Buscar solución…',self.refresh_library); toolbar.addWidget(self.library_search,1); toolbar.addWidget(label('Ordenar por')); self.library_sort=SafeComboBox()
-        for title,value in [('Más recientes','new'),('Más antiguas','old'),('Nombre A–Z','az'),('Nombre Z–A','za')]: self.library_sort.addItem(title,value)
+        toolbar=QHBoxLayout(); imp=button('Importar soluciones','template','primary'); imp.clicked.connect(self.import_library); toolbar.addWidget(imp); self.library_search=search('Buscar solución…',self.refresh_library); toolbar.addWidget(self.library_search,1); toolbar.addWidget(label('Ordenar por')); self.library_sort=order_combo()
         toolbar.addWidget(self.library_sort); pl.addLayout(toolbar)
         items=QWidget(); self.library_layout=vertical(items,spacing=10); pl.addWidget(items); al.addStretch()
         self.library_sort.currentIndexChanged.connect(lambda *_:self.refresh_library())
@@ -382,17 +383,18 @@ class MainWindow(QMainWindow):
     def make_history(self):
         l=self.page('history'); back=button('Volver al inicio','home'); back.clicked.connect(lambda:self.go('home')); l.addWidget(back,0,Qt.AlignmentFlag.AlignLeft)
         l.addWidget(label('Mis simulacros','heading')); l.addWidget(label('Simulacros manuales y automáticos, tanto en curso como finalizados.','muted',True))
-        self.history_search=search('Buscar simulacro…',self.refresh_history); l.addWidget(self.history_search)
+        self.history_search=search('Buscar simulacro…',self.refresh_history); bar=QHBoxLayout(); bar.addWidget(self.history_search,1); bar.addWidget(label('Ordenar por')); self.history_sort=order_combo(changed=self.refresh_history); bar.addWidget(self.history_sort); l.addLayout(bar)
         self.history_panel=frame(); self.history_layout=vertical(self.history_panel,(20,20,20,20),12); l.addWidget(self.history_panel); l.addStretch()
     def refresh_history(self,*_):
-        from datetime import datetime
+        from .attempt_dates import history_date,effective_stamp
         l=self.history_layout
         while l.count():
             item=l.takeAt(0); w=item.widget()
             if w: w.hide(); w.deleteLater()
         try: rows=self.storage.attempts()
         except Exception as e: l.addWidget(label('No se pudieron leer los simulacros: '+str(e),wrap=True)); return
-        query=self.history_search.text(); rows=[(i,t,d) for i,t,d in rows if matches(query,d.get('form',{}).get('name',d['config']['name']), 'Corrección automática' if d.get('mode')=='automatic' else 'Corrección manual',datetime.fromisoformat(t).astimezone().strftime('%d/%m/%Y'))]
+        query=self.history_search.text(); rows=[(i,t,d) for i,t,d in rows if matches(query,d.get('form',{}).get('name',d['config']['name']), 'Corrección automática' if d.get('mode')=='automatic' else 'Corrección manual',history_date(t,d))]
+        rows=sort_records(rows,self.history_sort.currentData(),lambda r:(r[2].get('form') or {}).get('name') or r[2]['config']['name'],lambda r:effective_stamp(r[1],r[2]))
         if not rows: l.addWidget(label('No hay simulacros que coincidan.' if query else 'Todavía no hay simulacros guardados.','muted',True)); return
         for i,stamp,d in rows:
             c=ExamConfig(**d['config']); answers=d['answers']; key=d['key']; count=sum(bool(v) for v in answers); complete=bool(d.get('key_source')) and all(key) and all(answers) and not d.get('form') and d.get('corrected',d.get('stage')==3)
@@ -401,7 +403,7 @@ class MainWindow(QMainWindow):
             if complete:
                 r=evaluate(c,key,answers); summary='Finalizado · Nota '+format_number(r.grade)+' / '+format_number(c.maximum)
             mode='Corrección automática' if d.get('mode')=='automatic' else 'Corrección manual'
-            item=frame('tile'); h=QHBoxLayout(item); h.setContentsMargins(12,12,12,12); info=QVBoxLayout(); heading=QHBoxLayout(); heading.setSpacing(8); heading.addWidget(label(name,'tileTitle',True)); heading.addWidget(label('· '+mode,'historyMode')); heading.addStretch(); info.addLayout(heading); info.addWidget(label(summary,'muted',True)); info.addWidget(label(datetime.fromisoformat(stamp).astimezone().strftime('%d/%m/%Y · %H:%M'),'muted')); h.addLayout(info,1)
+            item=frame('tile'); h=QHBoxLayout(item); h.setContentsMargins(12,12,12,12); info=QVBoxLayout(); heading=QHBoxLayout(); heading.setSpacing(8); heading.addWidget(label(name,'tileTitle',True)); heading.addWidget(label('· '+mode,'historyMode')); heading.addStretch(); info.addLayout(heading); info.addWidget(label(summary,'muted',True)); info.addWidget(label(history_date(stamp,d),'muted')); h.addLayout(info,1)
             op=button('Abrir'); op.clicked.connect(lambda checked=False,aid=i:self.open_history(aid)); h.addWidget(op); delete=button('Eliminar'); delete.clicked.connect(lambda checked=False,aid=i,n=name:self.delete_history(aid,n)); h.addWidget(delete); l.addWidget(item)
     def open_history(self,aid):
         d=self.storage.load_attempt(aid)

@@ -2,6 +2,8 @@
 from pathlib import Path
 from PySide6.QtCore import Qt, QStringListModel
 from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QMessageBox,QInputDialog,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QPlainTextEdit,QCheckBox,QLineEdit,QApplication,QCompleter)
+from .controls import order_combo
+from .list_order import sort_records,display_stamp
 from .manual import btn,label,panel,confirm
 from .progress_ui import clear,search
 from .controls import SafeComboBox
@@ -91,7 +93,7 @@ def ask_register(parent,lib,ref,default):
 class QuestionnairesPage(QWidget):
     def __init__(self,window):
         super().__init__(window); self.window_ref=window; self.lib=QuestionnaireLibrary(window.storage)
-        l=QVBoxLayout(self); l.setContentsMargins(0,0,0,0); l.setSpacing(14); l.addWidget(btn('‹ Volver a Mi temario',lambda:window.library_stack.setCurrentIndex(0)),0,ALIGN.AlignLeft); l.addWidget(label('Mis enunciados','heading')); p=panel(l); row=QHBoxLayout(); row.addWidget(btn('Importar enunciados',self.import_documents,'primary')); self.query=search('Buscar enunciados…',self.refresh); row.addWidget(self.query,1); p.addLayout(row); self.items=QVBoxLayout(); p.addLayout(self.items); l.addStretch(); self.refresh()
+        l=QVBoxLayout(self); l.setContentsMargins(0,0,0,0); l.setSpacing(14); l.addWidget(btn('‹ Volver a Mi temario',lambda:window.library_stack.setCurrentIndex(0)),0,ALIGN.AlignLeft); l.addWidget(label('Mis enunciados','heading')); p=panel(l); row=QHBoxLayout(); row.addWidget(btn('Importar enunciados',self.import_documents,'primary')); self.query=search('Buscar enunciados…',self.refresh); row.addWidget(self.query,1); row.addWidget(label('Ordenar por')); self.sort=order_combo(changed=self.refresh); row.addWidget(self.sort); p.addLayout(row); self.items=QVBoxLayout(); p.addLayout(self.items); l.addStretch(); self.refresh()
     def import_documents(self):
         d=ImportDialog(self,EXTENSIONS,multiple=True,max_files=20); d.destination_label='Mi temario · Mis enunciados'
         if d.exec()==QDialog.DialogCode.Accepted:self.receive(d.items)
@@ -103,10 +105,10 @@ class QuestionnairesPage(QWidget):
             except Exception as e: QMessageBox.warning(self,'No se pudo importar '+name,str(e))
         self.refresh()
     def refresh(self,*_):
-        clear(self.items); rows=self.lib.entries(self.query.text())
+        clear(self.items); rows=sort_records(self.lib.entries(self.query.text()),self.sort.currentData(),lambda r:r[1],lambda r:r[2])
         if not rows:self.items.addWidget(label('No hay enunciados que coincidan.','muted'))
         for ref,name,stamp,filename,(q,r) in rows:
-            p=panel(self.items,12); p.addWidget(label(name,'tileTitle',True)); p.addWidget(label(f'{q} ordinarias · {r} reservas · {filename}','muted',True)); row=QHBoxLayout(); row.addWidget(btn('Consultar',lambda checked=False,x=ref:self.consult(x),'softAction')); row.addWidget(btn('Descargar original',lambda checked=False,x=ref:self.download(x),'softAction')); row.addWidget(btn('Renombrar',lambda checked=False,x=ref,n=name:self.rename(x,n),'softAction')); row.addWidget(btn('Eliminar',lambda checked=False,x=ref,n=name:self.delete(x,n),'softAction')); row.addStretch(); p.addLayout(row)
+            p=panel(self.items,12); p.addWidget(label(name,'tileTitle',True)); p.addWidget(label(f'{q} ordinarias · {r} reservas · {filename} · {display_stamp(stamp)}','muted',True)); row=QHBoxLayout(); row.addWidget(btn('Consultar',lambda checked=False,x=ref:self.consult(x),'softAction')); row.addWidget(btn('Descargar original',lambda checked=False,x=ref:self.download(x),'softAction')); row.addWidget(btn('Renombrar',lambda checked=False,x=ref,n=name:self.rename(x,n),'softAction')); row.addWidget(btn('Eliminar',lambda checked=False,x=ref,n=name:self.delete(x,n),'softAction')); row.addStretch(); p.addLayout(row)
         self.window_ref.library_stack.updateGeometry()
     def consult(self,ref):
         name,data,q,w=self.lib.load(ref); QuestionnaireReview(self,name,data,q,w).exec()
@@ -123,14 +125,14 @@ class QuestionnairesPage(QWidget):
 
 def build_stage(page):
     lib=QuestionnaireLibrary(page.storage); p=panel(page.body); p.addWidget(label('Enunciados del simulacro','tileTitle')); p.addWidget(btn('Importar documento de preguntas',page.import_questions,'primary'))
-    row=QHBoxLayout(); combo=SafeComboBox(); combo.setObjectName('questionnaireCombo')
+    row=QHBoxLayout(); combo=SafeComboBox(); combo.setObjectName('questionnaireCombo'); combo.setSizeAdjustPolicy(SafeComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon); combo.setMinimumContentsLength(12)
     query=QLineEdit(); query.setObjectName('questionnaireSearch'); query.setPlaceholderText('Buscar enunciados…'); query.setClearButtonEnabled(True)
     model=QStringListModel(query); completer=QCompleter(model,query); completer.setCompletionMode(QCompleter.CompletionMode.UnfilteredPopupCompletion); completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive); completer.setMaxVisibleItems(8); completer.setWidget(query)
     popup=completer.popup(); popup.setObjectName('questionnaireSuggestions'); popup.setMouseTracking(True); popup.viewport().setMouseTracking(True); popup.setAlternatingRowColors(True); popup.setTextElideMode(Qt.TextElideMode.ElideRight); popup.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
     popup.setStyleSheet("QAbstractItemView#questionnaireSuggestions { background: #fffafd; alternate-background-color: #faedf4; color: #75405B; border: 1px solid #dfb9cc; border-radius: 8px; padding: 4px; outline: 0; selection-background-color: #a55379; selection-color: white; } QAbstractItemView#questionnaireSuggestions::item { padding: 8px 10px; min-height: 26px; border-bottom: 1px solid #efd5e2; } QAbstractItemView#questionnaireSuggestions::item:hover { background: #f1d0df; color: #75405B; } QAbstractItemView#questionnaireSuggestions::item:selected { background: #a55379; color: white; }")
-    suggestions={}; selecting=False
+    suggestions={}; selecting=False; order=order_combo(getattr(page,'questionnaire_order','new'))
     def filter_rows(text=''):
-        records=lib.entries(text); labels=[(f'{name} · {q}+{r}',ref) for ref,name,_,_,(q,r) in records]; duplicates=Counter(n for n,_ in labels)
+        records=sort_records(lib.entries(text),order.currentData(),lambda r:r[1],lambda r:r[2]); labels=[(f'{name} · {q}+{r}',ref) for ref,name,_,_,(q,r) in records]; duplicates=Counter(n for n,_ in labels)
         suggestions.clear(); suggestions.update({(n if duplicates[n]==1 else f'{n} · #{ref[:10]}'):ref for n,ref in labels})
         old=combo.blockSignals(True)
         try:
@@ -171,7 +173,11 @@ def build_stage(page):
         if query.text().strip() and len(suggestions)==1: choose(next(iter(suggestions.values())))
         elif query.text().strip() and suggestions: show_suggestions(query.text())
     filter_rows(); query.textChanged.connect(filter_rows); query.textEdited.connect(show_suggestions); query.returnPressed.connect(enter); completer.activated[str].connect(pick); combo.activated.connect(lambda i:choose(combo.itemData(i)))
-    row.addWidget(combo,3); row.addWidget(query,2); p.addLayout(row)
+    def reorder(*_):
+        page.questionnaire_order=order.currentData()
+        filter_rows(query.text())
+    order.currentIndexChanged.connect(reorder)
+    row.addWidget(combo,3); row.addWidget(query,2); row.addWidget(label('Ordenar por')); row.addWidget(order); p.addLayout(row)
     if page.questionnaire_ref:
         try:
             name,data,questions,warnings=lib.load(page.questionnaire_ref); q,r=counts(questions); p.addWidget(label(f'{name} · {q} ordinarias · {r} reservas · {sum(x.review for x in questions)} pendientes de revisión','muted',True)); expected=page.expected_counts or (page.config.questions,page.config.reserves)

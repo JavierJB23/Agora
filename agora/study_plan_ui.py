@@ -2,7 +2,8 @@
 from datetime import date
 from PySide6.QtCore import Qt,QDate
 from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QFormLayout,QDateEdit,QCheckBox,QMessageBox,QListWidget,QListWidgetItem,QLineEdit)
-from .controls import SafeComboBox,SafeSpinBox
+from .controls import SafeComboBox,SafeSpinBox,order_combo
+from .list_order import sort_records
 from .progress_ui import text,action,panel,clear
 from .topics import TopicLibrary
 from .study_plan import StudyPlan,groups
@@ -19,7 +20,7 @@ class PlanDialog(QDialog):
     def __init__(self,parent,topics):
         super().__init__(parent); self.setWindowTitle('Planificar estudio'); self.resize(620,520)
         root=QVBoxLayout(self); root.addWidget(text('Planificar estudio','heading'))
-        self.query=QLineEdit(); self.query.setPlaceholderText('Buscar tema…'); root.addWidget(self.query)
+        self.query=QLineEdit(); self.query.setPlaceholderText('Buscar tema…'); bar=QHBoxLayout(); bar.addWidget(self.query,1); bar.addWidget(text('Ordenar por')); self.sort=order_combo('number',topics=True,changed=lambda *_:self.filter(self.query.text())); bar.addWidget(self.sort); root.addLayout(bar)
         self.items=QListWidget(); self.items.setWordWrap(True); self.items.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); root.addWidget(self.items,1)
         self.topics=topics
         self.query.textChanged.connect(self.filter); self.filter('')
@@ -32,7 +33,7 @@ class PlanDialog(QDialog):
     def filter(self,value):
         old=self.items.currentItem(); tid=old.data(Qt.ItemDataRole.UserRole) if old else None
         self.items.clear()
-        for t in self.topics:
+        for t in sort_records(self.topics,self.sort.currentData(),lambda t:t['name'],lambda t:t.get('created')):
             if matches(value,t['name'],t['number'],t['category']):
                 title=(f"Tema {t['number']} · " if t['number'] and not t['name'].casefold().startswith('tema '+t['number']) else '')+t['name']
                 item=QListWidgetItem(title); item.setData(Qt.ItemDataRole.UserRole,t['id']); self.items.addItem(item)

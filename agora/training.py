@@ -107,7 +107,7 @@ def generate(items,config,topic='',statuses=EVALUABLE,rng=None):
     rows=[]
     for i,x in enumerate(chosen):
         q=dict(x['question'],number=config.number(i),reference=''); rows.append(dict(x,question=q))
-    return dict(config=asdict(config),items=rows,key=[x['solution'] for x in rows],answers=['']*config.size,cursor=0,corrected=False,topic=topic if isinstance(topic,str) else sorted(topic_ids(topic)),statuses=list(statuses))
+    return dict(performed_on=datetime.now().astimezone().date().isoformat(),config=asdict(config),items=rows,key=[x['solution'] for x in rows],answers=['']*config.size,cursor=0,corrected=False,topic=topic if isinstance(topic,str) else sorted(topic_ids(topic)),statuses=list(statuses))
 
 
 def questions_for(payload):

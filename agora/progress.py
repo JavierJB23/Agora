@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from fractions import Fraction
 import unicodedata
+from .attempt_dates import performed_value,effective_stamp
 from .grading import ExamConfig, evaluate
 
 
@@ -22,6 +23,15 @@ class Completed:
     result: object
     mode: str
     originals: dict
+    performed_on: str | None = None
+
+    @property
+    def date_label(self):
+        return self.stamp.strftime('%d/%m/%Y') if self.performed_on else 'Sin fecha'
+
+    @property
+    def full_date_label(self):
+        return self.date_label if self.performed_on else 'Sin fecha · guardado: '+self.stamp.strftime('%d/%m/%Y · %H:%M')
 
     @property
     def normalized_grade(self):
@@ -34,7 +44,7 @@ def completed_attempts(attempts):
         if not d.get('corrected',d.get('stage')==3) or not d.get('key_source') or d.get('form'): continue
         try:
             c=ExamConfig(**d['config']); r=evaluate(c,d['key'],d['answers'])
-            out.append(Completed(aid,datetime.fromisoformat(stamp).astimezone(),c,r,d.get('mode','manual'),dict(d.get('annul_originals',{}))))
+            out.append(Completed(aid,effective_stamp(stamp,d),c,r,d.get('mode','manual'),dict(d.get('annul_originals',{})),performed_value(d)))
         except (ValueError,TypeError,KeyError,ZeroDivisionError): continue
     return sorted(out,key=lambda a:(a.stamp,a.id))
 

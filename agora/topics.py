@@ -143,9 +143,9 @@ class TopicLibrary:
             rows=[dict(r) for r in db.execute('SELECT id,name,number,category,filename,length(data) AS size,created,updated,status,detail FROM study_topics')]
         rows=[r for r in rows if (category is None or r['category']==category) and matches(query,r['name'],r['number'],r['category'],r['filename'])]
         def natural(s): return tuple((0,int(p)) if p.isdigit() else (1,p) for p in re.split(r'(\d+)',normalize(s)))
-        if sort in ('az','za'): return sorted(rows,key=lambda r:natural(r['name']),reverse=sort=='za')
         if sort=='number': return sorted(rows,key=lambda r:(not bool(r['number']),natural(r['number']),natural(r['name'])))
-        return sorted(rows,key=lambda r:(r['created'],r['id']),reverse=sort!='old')
+        from .list_order import sort_records
+        return sort_records(sorted(rows,key=lambda r:r['id'],reverse=True),sort,lambda r:r['name'],lambda r:r['created'])
     def load(self,tid):
         with self.storage.connection() as db:
             row=db.execute('SELECT filename,data FROM study_topics WHERE id=?',(tid,)).fetchone()

@@ -2,6 +2,7 @@
 from datetime import datetime
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QFormLayout,QLineEdit,QLabel,QMessageBox,QFrame)
+from .controls import order_combo
 from .controls import SafeComboBox
 from .progress_ui import text,action,panel,clear,search
 from .topics import TopicLibrary,EXTENSIONS,extract_topic,suggest_metadata
@@ -28,8 +29,7 @@ class TopicsPage(QWidget):
         l=QVBoxLayout(self); l.setContentsMargins(0,0,0,0); l.setSpacing(16)
         l.addWidget(action('‹ Volver a Mi temario',lambda:window.library_stack.setCurrentIndex(0)),0,ALIGN.AlignLeft); l.addWidget(text('Mis temas','heading'))
         p=panel(l); bar=QHBoxLayout(); bar.addWidget(action('Importar temas',self.import_topics,'primary')); self.query=search('Buscar tema…',self.refresh); bar.addWidget(self.query,2)
-        self.sort=SafeComboBox()
-        for title,val in [('Más recientes','new'),('Más antiguos','old'),('Nombre A–Z','az'),('Nombre Z–A','za'),('Número de tema','number')]: self.sort.addItem(title,val)
+        self.sort=order_combo(topics=True)
         bar.addWidget(text('Ordenar por')); bar.addWidget(self.sort); p.addLayout(bar)
         filters=QHBoxLayout(); filters.addWidget(text('Bloque')); self.category=SafeComboBox(); filters.addWidget(self.category,1); filters.addStretch(2); self.count=text('','muted'); filters.addWidget(self.count); p.addLayout(filters)
         self.items=QVBoxLayout(); self.items.setSpacing(9); p.addLayout(self.items); l.addStretch(); self.sort.currentIndexChanged.connect(self.refresh); self.category.currentIndexChanged.connect(self.refresh); self.refresh()

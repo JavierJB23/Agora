@@ -316,9 +316,26 @@ class ModelReader:
                             try:
                                 alt=universal()
                                 if {m.number for m in alt[1]}=={m.number for m in marks} and sum(bool(omr.proposed(m)) for m in alt[1])>sum(bool(omr.proposed(m)) for m in marks):
-                                    alerts={m.number:m.status for m in marks if 'Posible anulada' in m.status}
-                                    alt_marks=[omr.replace(m,status=alerts[m.number]) if m.number in alerts and 'Posible anulada' not in m.status else m for m in alt[1]]
-                                    return alt[0],alt_marks
+                                    # Merge by verified printed number, never choose an entire
+                                    # reading just because it has more proposals. Keep the
+                                    # universal reader's crop coordinates on its own canvas.
+                                    prior={m.number:m for m in marks}; merged=[]
+                                    for m in alt[1]:
+                                        p=prior[m.number]; a,b=omr.proposed(p),omr.proposed(m)
+                                        if 'Posible anulada' in p.status or 'varias marcas' in p.status:
+                                            m=omr.replace(m,status=p.status,suggestion='')
+                                        elif 'Posible anulada' in m.status or 'varias marcas' in m.status:
+                                            pass
+                                        elif a and b and a!=b:
+                                            m=omr.replace(m,suggestion='',status='Tinta dudosa · lectores en desacuerdo · revisar')
+                                        elif a=='-' and not b and (max(m.red)>20 or max(m.scores)>=15 or 'anotación' in m.status):
+                                            pass
+                                        elif a and not b:
+                                            m=omr.replace(m,suggestion=a,status=('En blanco · verificado por modelo' if a=='-' else 'Azul detectado · verificado por modelo'))
+                                        elif not a and b=='-' and (max(p.red)>20 or max(p.scores)>=15):
+                                            m=omr.replace(m,suggestion='',status='Tinta dudosa · posible anotación · revisar')
+                                        merged.append(m)
+                                    return alt[0],merged
                             except ValueError: pass
                     marks=[omr.replace(m,model_name=ref.name) for m in marks]
                     if progress: progress(.80,'Modelo identificado · '+ref.name)

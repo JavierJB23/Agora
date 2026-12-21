@@ -75,6 +75,24 @@ class ModelReaderTests(unittest.TestCase):
         with patch.object(reader,'match',return_value=(ref,im,raw)),patch('agora.number_ocr.verify',return_value=(raw,0,0,[])),patch('agora.omr.automatic_page') as old:
             _,marks=reader.read(im,config); old.assert_not_called(); self.assertEqual(marks[0].model_name,ref.name)
 
+    def test_fallback_preserves_clear_model_rows_and_flags_disagreement(self):
+        ref=next(own_references(PRESETS[3])); ref.key=''; im=ref.image
+        raw=classify(ref,im); model=[replace(m,status='Tinta dudosa · revisar') for m in raw]
+        model[0]=replace(model[0],suggestion='A',status='Azul detectado')
+        model[1]=replace(model[1],suggestion='B',status='Azul detectado')
+        model[2]=replace(model[2],suggestion='',status='Tinta dudosa · varias marcas azules · revisar')
+        alternative=list(raw)
+        alternative[0]=replace(alternative[0],suggestion='',status='Tinta dudosa · revisar')
+        alternative[1]=replace(alternative[1],suggestion='C',status='Azul detectado')
+        reader=ModelReader()
+        with patch.object(reader,'match',return_value=(ref,im,model)),patch('agora.number_ocr.verify',return_value=(model,0,0,[])),patch('agora.omr.automatic_page',return_value=(im,alternative)):
+            _,marks=reader.read(im,ExamConfig(questions=20,reserves=0))
+        self.assertEqual(omr.proposed(marks[0]),'A')
+        self.assertEqual(omr.proposed(marks[1]),'')
+        self.assertIn('desacuerdo',marks[1].status)
+        self.assertEqual(omr.proposed(marks[2]),'')
+        self.assertEqual(omr.proposed(marks[3]),'-')
+
     def test_qr_is_not_enough(self):
         ref=next(own_references(PRESETS[0])); im=ref.image.copy(); im[200:1450]=255
         self.assertEqual(qr_code(im)[0],ref.key); self.assertIsNone(ModelReader().match(im,3))

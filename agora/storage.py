@@ -216,13 +216,8 @@ class Storage:
             payload=json.loads(raw); ref=payload.get('document_ref'); doc=docs.get(ref)
             if doc: linked.add(ref)
             entries.append(dict(id=tid,name=name,payload=payload,ref=ref if doc else None,filename=doc[0] if doc else None,size=doc[1] if doc else None,created=stamp or (doc[2] if doc else None)))
-        if order in ('az','za'):
-            entries.sort(key=lambda x:x['name'].casefold(),reverse=order=='za')
-        else:
-            # Unknown legacy dates remain last for either chronology.
-            known=[x for x in entries if x['created']]; unknown=[x for x in entries if not x['created']]
-            known.sort(key=lambda x:x['created'],reverse=order!='old'); entries=known+unknown
-        return entries
+        from .list_order import sort_records
+        return sort_records(entries,order,lambda x:x['name'],lambda x:x['created'])
 
     def templates(self):
         with self.connection() as db:

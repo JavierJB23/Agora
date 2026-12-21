@@ -4,6 +4,8 @@ from pathlib import Path
 from PySide6.QtCore import Qt,QTimer,QVariantAnimation,QEasingCurve,QAbstractAnimation
 from PySide6.QtGui import QPixmap,QImage,QColor,QPainter,QValidator
 from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QGridLayout,QLabel,QLineEdit,QCheckBox,QScrollArea,QFileDialog,QMessageBox,QColorDialog,QInputDialog,QSizePolicy,QFrame)
+from .controls import order_combo
+from .list_order import sort_records,display_stamp
 from .controls import SafeComboBox,SafeSpinBox
 from .models import Model,ModelLibrary,PRESETS,pdf_bytes,layout,color_name
 from .ui import button,label,frame,vertical,ASSETS
@@ -213,7 +215,7 @@ class ModelSection(QWidget):
 class ModelsPage(QWidget):
     def __init__(self,window):
         super().__init__(); self.main_window=window; self.library=None; self.thumbnails={}; l=vertical(self,spacing=16); back=button('Volver a Mi temario','book'); back.clicked.connect(lambda:window.library_stack.setCurrentIndex(0)); l.addWidget(back,0,Qt.AlignmentFlag.AlignLeft); l.addWidget(label('Mis modelos','heading'))
-        row=QHBoxLayout(); create=button('Crear modelo',role='primary'); create.clicked.connect(lambda:self.edit(Model())); row.addWidget(create); imp=button('Importar modelo en blanco',role='softAction'); imp.clicked.connect(self.import_external); row.addWidget(imp); self.model_search=search('Buscar modelo…',self.refresh); row.addWidget(self.model_search,1); l.addLayout(row)
+        row=QHBoxLayout(); create=button('Crear modelo',role='primary'); create.clicked.connect(lambda:self.edit(Model())); row.addWidget(create); imp=button('Importar modelo en blanco',role='softAction'); imp.clicked.connect(self.import_external); row.addWidget(imp); row.addStretch(); l.addLayout(row); row=QHBoxLayout(); self.model_search=search('Buscar modelo…',self.refresh); row.addWidget(self.model_search,1); row.addWidget(label('Ordenar por')); self.model_sort=order_combo(changed=self.refresh); row.addWidget(self.model_sort); l.addLayout(row)
         self.preset_section=ModelSection('Modelos de Ágora',self); self.custom_section=ModelSection('Mis modelos personalizados',self); self.external_section=ModelSection('Modelos en blanco aprendidos',self)
         for section in (self.preset_section,self.custom_section,self.external_section): l.addWidget(section)
         self.presets=self.preset_section.grid; self.custom=self.custom_section.grid; self.external=self.external_section.grid; l.addStretch()
@@ -223,7 +225,7 @@ class ModelsPage(QWidget):
             w=self.presets.takeAt(0).widget()
             if w: w.hide(); w.deleteLater()
         query=self.model_search.text()
-        for m in PRESETS:
+        for m in sort_records(PRESETS,self.model_sort.currentData(),lambda m:m.name):
             if matches(query,m.name): self.add_card(self.presets,m)
         if not self.presets.count(): self.presets.addWidget(label('No hay modelos que coincidan.','muted'),0,0,1,2)
         self.preset_section.sync()
@@ -234,6 +236,7 @@ class ModelsPage(QWidget):
         try:
             if self.library is None: self.library=ModelLibrary(self.main_window.storage.directory)
             entries=[(mid,m,date) for mid,m,date in self.library.entries() if matches(query,m.name)]
+            entries=sort_records(entries,self.model_sort.currentData(),lambda r:r[1].name,lambda r:r[2])
             if not entries: self.custom.addWidget(label('No hay modelos que coincidan.' if query else 'Todavía no hay modelos personalizados.','muted'),0,0,1,2)
             for mid,m,date in entries: self.add_card(self.custom,m,mid,date)
         except Exception as e: self.custom.addWidget(label(str(e),wrap=True),0,0,1,2)
@@ -258,12 +261,13 @@ class ModelsPage(QWidget):
             if w: w.hide(); w.deleteLater()
         try:
             lib=get_library(self); query=self.model_search.text(); entries=[(mid,name,date,meta) for mid,name,date,meta in lib.entries() if matches(query,name)]
+            entries=sort_records(entries,self.model_sort.currentData(),lambda r:r[1],lambda r:r[2])
             if not entries: self.external.addWidget(label('No hay modelos que coincidan.' if query else 'Todavía no hay modelos en blanco aprendidos.','muted'),0,0,1,2)
             for i,(mid,name,date,meta) in enumerate(entries):
                 card=frame('tile'); h=QHBoxLayout(card); thumb=QLabel(); thumb.setFixedSize(88,118); thumb.setAlignment(Qt.AlignmentFlag.AlignCenter)
                 refs=lib.files(mid,'reference')
                 if refs: thumb.setPixmap(pix(np.array(Image.open(BytesIO(refs[0][1])).convert('RGB'))).scaled(80,110,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
-                h.addWidget(thumb); info=QVBoxLayout(); h.addLayout(info,1); info.addWidget(label(name,'tileTitle',True)); info.addWidget(label(f'{meta["questions"]} preguntas · {meta["reserves"]} reservas · {meta["options"]} opciones · {len(meta["pages"])} pág.','muted',True)); info.addWidget(label(date.replace('T',' '),'muted'))
+                h.addWidget(thumb); info=QVBoxLayout(); h.addLayout(info,1); info.addWidget(label(name,'tileTitle',True)); info.addWidget(label(f'{meta["questions"]} preguntas · {meta["reserves"]} reservas · {meta["options"]} opciones · {len(meta["pages"])} pág.','muted',True)); info.addWidget(label(display_stamp(date),'muted'))
                 grid=QGridLayout(); info.addLayout(grid)
                 for j,(title,fn) in enumerate([('Consultar',lambda checked=False,m=mid,n=name,d=meta:consult(self,m,n,d,lib)),('Descargar original',lambda checked=False,m=mid:export_original(self,m,lib)),('Editar',lambda checked=False,m=mid,n=name,d=meta:self.edit_external(lib,m,n,d)),('Renombrar',lambda checked=False,m=mid,n=name:self.rename_external(lib,m,n)),('Eliminar',lambda checked=False,m=mid,n=name:self.remove_external(lib,m,n))]):
                     b=button(title,role='softAction'); b.setSizePolicy(QSizePolicy.Policy.Fixed,QSizePolicy.Policy.Fixed); b.setStyleSheet('text-align:center;padding:6px 8px;'); b.clicked.connect(fn); grid.addWidget(b,j//2,j%2,Qt.AlignmentFlag.AlignLeft)
@@ -291,7 +295,7 @@ class ModelsPage(QWidget):
         if m in self.thumbnails: thumbnail.setPixmap(self.thumbnails[m])
         else: thumbnail.setText('PDF')
         h.addWidget(thumbnail,0,Qt.AlignmentFlag.AlignVCenter)
-        info=QVBoxLayout(); info.setSpacing(5); info.addWidget(label(m.name,'tileTitle',True)); info.addWidget(label(f'{m.questions} preguntas · {m.reserves} reservas · A–{m.letters[-1]}'+(f' · {date.replace("T"," ")}' if date else ''),'muted',True)); h.addLayout(info,1)
+        info=QVBoxLayout(); info.setSpacing(5); info.addWidget(label(m.name,'tileTitle',True)); info.addWidget(label(f'{m.questions} preguntas · {m.reserves} reservas · A–{m.letters[-1]}'+(f' · {display_stamp(date)}' if date else ''),'muted',True)); h.addLayout(info,1)
         actions=QGridLayout(); actions.setHorizontalSpacing(5); actions.setVerticalSpacing(5); info.addLayout(actions); idx=0
         items=[('Consultar',lambda:self.consult(m)),('Descargar PDF',lambda:self.download(m)),('Personalizar' if mid is None else 'Editar',lambda:self.edit(m,mid))]
         if mid: items.extend([('Renombrar',lambda:self.rename(mid,m)),('Eliminar',lambda:self.remove(mid,m))])
